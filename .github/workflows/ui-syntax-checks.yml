@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - uiux-beta-polish-2026-11-25
+      - frontend-beta-followup-2026-11-26
   pull_request:
     branches:
       - main
+      - uiux-beta-polish-2026-11-25
   workflow_dispatch:
 
 permissions:
