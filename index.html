@@ -167,6 +167,56 @@ body{background:radial-gradient(ellipse at 8% 0%,rgba(201,243,107,.22),transpare
 @media(max-width:760px){.profileWelcome{min-height:0;padding:25px 22px}.profileWelcomeArt{flex-basis:145px;height:145px}.orbOne{width:135px;height:135px;right:4px}.orbTwo{width:95px;height:95px;right:24px;top:20px}.profileArtIcon{width:68px;height:68px;font-size:40px}.profileArtTag{font-size:9px;right:-5px}.profileStats{grid-template-columns:repeat(2,minmax(0,1fr))}.profileSectionHead{align-items:flex-start;flex-direction:column;gap:5px}}
 @media(max-width:520px){.profileWelcome{padding:23px 19px}.profileWelcomeArt{display:none}.profileWelcome h1{font-size:29px}.profileRoleLabel{display:none}.profileStats{gap:9px}.profileStat{padding:14px}.profileStat strong{font-size:24px}.profileSectionHead h2{font-size:19px}}
 
+
+/* ===== Final role-homepage mobile pass: Dec 2026 ===== */
+.profileShell{width:100%;max-width:1600px;margin:0 auto;padding:18px 28px 42px}
+.profileWorkspace{min-width:0}
+.profileStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.profileStat{min-width:0}
+.profileStat strong{overflow-wrap:anywhere}
+.profileWelcomeCopy{min-width:0}
+.profilePrimaryLink{display:inline-flex;align-items:center;gap:10px}
+.profileSectionHead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:26px 2px 16px}
+.profileSectionHead>div{min-width:0}
+.profileSectionHint{font-size:12px;color:var(--muted);text-align:right}
+@media(max-width:980px){
+ .profileShell{padding:16px 16px 32px}
+ .profileStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .profileWelcome{gap:12px}
+}
+@media(max-width:620px){
+ .profileShell{padding:10px 10px 26px}
+ .appTopbar{position:relative;flex-wrap:wrap;margin-bottom:16px}
+ .brand{min-width:0}
+ .userTools{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+ .profileRoleLabel{display:none}
+ .profileWelcome{min-height:0;padding:24px 20px;border-radius:18px}
+ .profileWelcomeArt{display:none}
+ .profileWelcome h1{font-size:clamp(26px,8vw,34px)}
+ .profileWelcome p{font-size:13px;line-height:1.55;margin:10px 0 16px}
+ .profileStats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .profileStat{padding:13px;border-radius:13px}
+ .profileStat strong{font-size:23px}
+ .profileSectionHead{align-items:flex-start;flex-direction:column;gap:5px;margin:22px 2px 13px}
+ .profileSectionHint{text-align:left}
+ .surfaceCard,.vendorCard,.orderCard,.orderSummaryCard{min-width:0}
+ .clientLayout{grid-template-columns:minmax(0,1fr)!important}
+ .searchRow{grid-template-columns:minmax(0,1fr)}
+ .orderOverview{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tracking{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tableWrap,.table-responsive{max-width:100%;overflow-x:auto}
+ table{min-width:560px}
+}
+@media(max-width:380px){
+ .profileShell{padding-left:7px;padding-right:7px}
+ .profileWelcome{padding:21px 16px}
+ .profileStats{gap:7px}
+ .profileStat{padding:11px}
+ .profileStat strong{font-size:21px}
+ .brandText{font-size:10px}
+ .logoutBtn{min-width:40px}
+}
+
 </style>
 <script>
 window.addEventListener("error",e=>showFatal((e.error&&e.error.stack)||e.message||"Unknown JavaScript error"));
@@ -217,7 +267,7 @@ const firebaseConfig = {
 };
 
 const SITE_URL = "https://ikechukwuosea.github.io/lagos-sourcing/";
-const APP_VERSION = "2026.12.03.1";
+const APP_VERSION = "2026.12.03.2";
 
 const ORDER_STATUS_META = Object.freeze({
   requested:{badge:"b-slate",label:"Awaiting quote",flowLabel:"Request sent"},
