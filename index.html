@@ -141,6 +141,32 @@ body{background:radial-gradient(ellipse at 8% 0%,rgba(201,243,107,.22),transpare
 .progressFill{background:linear-gradient(90deg,#08785b,#a7df64)}
 @media(max-width:620px){.auth{padding-top:0}.auth:before{padding:25px 22px 10px}.auth:after{padding:0 22px 26px;font-size:27px}.auth>.card.p24{padding:19px}.dashboardHero{padding:22px 20px;border-radius:19px;display:block}.dashboardHero>.badge{display:inline-flex;margin-top:14px}}
 @media(prefers-reduced-motion:no-preference){.auth>.card,.surfaceCard,.vendorCard,.orderSummaryCard{animation:riseIn .45s ease both}@keyframes riseIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}}
+
+/* ===== Role-specific homepages ===== */
+.profileShell{max-width:1480px;margin:0 auto}
+.profileRoleLabel{font-size:12px;font-weight:800;color:#718178;background:#f0f6f2;padding:9px 12px;border-radius:999px}
+.profileWelcome{position:relative;display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:245px;padding:32px 38px;margin:0 0 18px;border-radius:24px;overflow:hidden;color:#fff;background:linear-gradient(115deg,#064b39 0%,#08785b 58%,#17a477 100%);box-shadow:0 16px 36px rgba(0,90,67,.16)}
+.profile-vendor .profileWelcome{background:linear-gradient(115deg,#263d62 0%,#356b91 60%,#4b9a9a 100%)}
+.profile-admin .profileWelcome{background:linear-gradient(115deg,#262e42 0%,#414c69 60%,#687a91 100%)}
+.profileWelcomeCopy{position:relative;z-index:2;max-width:620px}.profileEyebrow{display:block;font-size:10px;letter-spacing:.16em;font-weight:900;opacity:.78;margin-bottom:12px}
+.profileWelcome h1{font-size:clamp(27px,3.3vw,42px);line-height:1.08;letter-spacing:-.04em;margin:0;max-width:620px}
+.profileWelcome p{font-size:14px;line-height:1.65;color:rgba(255,255,255,.83);max-width:540px;margin:12px 0 20px}
+.profilePrimaryLink{display:inline-flex;align-items:center;gap:20px;padding:11px 16px;border-radius:10px;background:#fff;color:#07583f;text-decoration:none;font-weight:850;font-size:13px;box-shadow:0 5px 16px rgba(0,0,0,.12)}
+.profilePrimaryLink:hover{background:#e9fff4;transform:translateY(-1px)}
+.profile-vendor .profilePrimaryLink{color:#294e71}.profile-admin .profilePrimaryLink{color:#303c55}
+.profileWelcomeArt{position:relative;flex:0 0 245px;height:180px;display:flex;align-items:center;justify-content:center}
+.profileArtOrb{position:absolute;display:block;border-radius:50%;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.09)}
+.orbOne{width:178px;height:178px;right:25px;top:0}.orbTwo{width:125px;height:125px;right:52px;top:26px;background:rgba(255,255,255,.12)}
+.profileArtIcon{position:relative;z-index:1;width:90px;height:90px;border-radius:25px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.19);border:1px solid rgba(255,255,255,.36);font-size:54px;font-weight:300;transform:rotate(-8deg);backdrop-filter:blur(5px)}
+.profileArtTag{position:absolute;z-index:2;right:0;bottom:3px;padding:9px 12px;border-radius:10px;background:#fff;color:#175b46;font-size:11px;font-weight:900;box-shadow:0 8px 18px rgba(0,0,0,.12)}
+.profile-vendor .profileArtTag{color:#315a7c}.profile-admin .profileArtTag{color:#3b4862}
+.profileStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:30px}
+.profileStat{padding:17px 19px;background:#fff;border:1px solid #e1e9e4;border-radius:15px;box-shadow:0 5px 16px rgba(31,45,38,.035);min-width:0}
+.profileStat span{display:block;font-size:11px;color:#738276;font-weight:800}.profileStat strong{display:block;font-size:28px;line-height:1.2;letter-spacing:-.04em;color:#18372b;margin:7px 0 3px}.profileStat small{display:block;color:#93a097;font-size:11px}.profile-vendor .profileStat strong{color:#315c7a}.profile-admin .profileStat strong{color:#3b4862}.profileStat .profileStatusText{font-size:21px}
+.profileWorkspace{scroll-margin-top:18px}.profileSectionHead{display:flex;justify-content:space-between;align-items:end;gap:18px;margin:0 2px 17px}.profileSectionHead .profileEyebrow{color:#8a9a90;margin-bottom:5px}.profileSectionHead h2{margin:0;font-size:22px;letter-spacing:-.025em;color:#1c3027}.profileSectionHint{font-size:12px;color:#89968e}
+@media(max-width:760px){.profileWelcome{min-height:0;padding:25px 22px}.profileWelcomeArt{flex-basis:145px;height:145px}.orbOne{width:135px;height:135px;right:4px}.orbTwo{width:95px;height:95px;right:24px;top:20px}.profileArtIcon{width:68px;height:68px;font-size:40px}.profileArtTag{font-size:9px;right:-5px}.profileStats{grid-template-columns:repeat(2,minmax(0,1fr))}.profileSectionHead{align-items:flex-start;flex-direction:column;gap:5px}}
+@media(max-width:520px){.profileWelcome{padding:23px 19px}.profileWelcomeArt{display:none}.profileWelcome h1{font-size:29px}.profileRoleLabel{display:none}.profileStats{gap:9px}.profileStat{padding:14px}.profileStat strong{font-size:24px}.profileSectionHead h2{font-size:19px}}
+
 </style>
 <script>
 window.addEventListener("error",e=>showFatal((e.error&&e.error.stack)||e.message||"Unknown JavaScript error"));
@@ -1418,14 +1444,42 @@ function renderAdminPanels(){
   return `${renderAdminProgress()}<div class="grid g3 mb24"><div class="card p16"><b>${clients.length}</b><div class="small muted">Clients</div></div><div class="card p16"><b>${vendors.filter(v=>v.verified).length}/${vendors.length}</b><div class="small muted">Verified vendors</div></div><div class="card p16"><b>${disputes.length}</b><div class="small muted">Open disputes</div></div></div><h2>Dispute queue</h2><div class="grid mb24">${disputeRows}</div><div class="card p16"><h2>Registered profiles</h2><div style="overflow-x:auto"><table><caption class="srOnly">Registered platform profiles and vendor verification status</caption><thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Business</th><th scope="col">Verification</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
+function renderProfileOverview(u){
+  const role=u.role;
+  if(role==="client"){
+    const mine=state.orders.filter(o=>o.clientId===u.id);
+    const active=mine.filter(o=>!["completed","cancelled","declined","refunded"].includes(o.status)).length;
+    const quotes=mine.filter(o=>o.status==="invoiced").length;
+    const verified=state.users.filter(x=>x.role==="vendor"&&x.verified).length;
+    return `<section class="profileWelcome profile-client"><div class="profileWelcomeCopy"><span class="profileEyebrow">YOUR SOURCING SPACE</span><h1>Source smarter. Buy with confidence.</h1><p>Discover verified vendors, compare quotes and follow every order from request to delivery.</p><a class="profilePrimaryLink" href="#profile-workspace">Find a vendor <span aria-hidden="true">→</span></a></div><div class="profileWelcomeArt" aria-hidden="true"><span class="profileArtOrb orbOne"></span><span class="profileArtOrb orbTwo"></span><span class="profileArtIcon">⌕</span><span class="profileArtTag">Trusted sourcing</span></div></section>
+    <div class="profileStats"><div class="profileStat"><span>My orders</span><strong>${mine.length}</strong><small>All sourcing requests</small></div><div class="profileStat"><span>In progress</span><strong>${active}</strong><small>Orders being processed</small></div><div class="profileStat"><span>Quotes to review</span><strong>${quotes}</strong><small>Invoices awaiting action</small></div><div class="profileStat"><span>Verified vendors</span><strong>${verified}</strong><small>Ready to receive requests</small></div></div>`;
+  }
+  if(role==="vendor"){
+    const mine=state.orders.filter(o=>o.vendorId===u.id);
+    const incoming=mine.filter(o=>o.status==="requested").length;
+    const active=mine.filter(o=>!["completed","cancelled","declined","refunded"].includes(o.status)).length;
+    const completed=mine.filter(o=>o.status==="completed").length;
+    return `<section class="profileWelcome profile-vendor"><div class="profileWelcomeCopy"><span class="profileEyebrow">VENDOR WORKSPACE</span><h1>Grow your business with every order.</h1><p>Review sourcing requests, send clear quotes and keep clients updated as orders move forward.</p><a class="profilePrimaryLink" href="#profile-workspace">Manage requests <span aria-hidden="true">→</span></a></div><div class="profileWelcomeArt" aria-hidden="true"><span class="profileArtOrb orbOne"></span><span class="profileArtOrb orbTwo"></span><span class="profileArtIcon">↗</span><span class="profileArtTag">Business growth</span></div></section>
+    <div class="profileStats"><div class="profileStat"><span>New requests</span><strong>${incoming}</strong><small>Waiting for your response</small></div><div class="profileStat"><span>Active orders</span><strong>${active}</strong><small>Currently being processed</small></div><div class="profileStat"><span>Completed</span><strong>${completed}</strong><small>Successfully delivered</small></div><div class="profileStat"><span>Profile status</span><strong class="profileStatusText">${u.verified?"Verified":"Pending"}</strong><small>${u.verified?"Visible to clients":"Awaiting admin review"}</small></div></div>`;
+  }
+  const clients=state.users.filter(x=>x.role==="client").length;
+  const vendors=state.users.filter(x=>x.role==="vendor");
+  const disputes=state.orders.filter(o=>o.status==="disputed").length;
+  const active=state.orders.filter(o=>!["completed","cancelled","declined","refunded"].includes(o.status)).length;
+  return `<section class="profileWelcome profile-admin"><div class="profileWelcomeCopy"><span class="profileEyebrow">PLATFORM CONTROL CENTRE</span><h1>Keep the marketplace moving.</h1><p>Monitor platform activity, verify vendors and resolve issues that need administrator attention.</p><a class="profilePrimaryLink" href="#profile-workspace">Open operations <span aria-hidden="true">→</span></a></div><div class="profileWelcomeArt" aria-hidden="true"><span class="profileArtOrb orbOne"></span><span class="profileArtOrb orbTwo"></span><span class="profileArtIcon">⌘</span><span class="profileArtTag">Platform overview</span></div></section>
+  <div class="profileStats"><div class="profileStat"><span>Registered clients</span><strong>${clients}</strong><small>Client accounts</small></div><div class="profileStat"><span>Verified vendors</span><strong>${vendors.filter(v=>v.verified).length}/${vendors.length}</strong><small>Vendor verification</small></div><div class="profileStat"><span>Active orders</span><strong>${active}</strong><small>Open platform orders</small></div><div class="profileStat"><span>Open disputes</span><strong>${disputes}</strong><small>Require admin review</small></div></div>`;
+}
 function renderDashboard(){
   const u=state.currentUser;if(!u)return renderAuth();
-  return `<div>
-    <div class="appTopbar"><div class="brand"><span class="brandText">LAGOS SOURCING</span></div><div class="userTools"><button type="button" class="action iconbtn" onclick="refreshData()" ${state.loadingAction?"disabled":""} title="Refresh" aria-label="Refresh"><span class="${state.loadingAction?"spin":""}">↻</span></button>${renderUserAvatar(u)}<button type="button" class="action logoutBtn" onclick="handleLogout()" aria-label="Log out">Log out</button></div></div>
-    <div class="dashboardHero"><div><h1>Welcome, ${escapeHtml(u.name)} <span aria-hidden="true">👋</span></h1><div class="heroSub">${escapeHtml(u.role.charAt(0).toUpperCase()+u.role.slice(1))} dashboard</div></div>${roleBadge(u.role)}</div>
+  const role=u.role;
+  return `<div class="profileShell profile-${escapeHtml(role)}">
+    <div class="appTopbar"><div class="brand"><span class="brandMark">⌂</span><span class="brandText">LAGOS SOURCING</span></div><div class="userTools"><span class="profileRoleLabel">${escapeHtml(role.charAt(0).toUpperCase()+role.slice(1))} workspace</span><button type="button" class="action iconbtn" onclick="refreshData()" ${state.loadingAction?"disabled":""} title="Refresh" aria-label="Refresh"><span class="${state.loadingAction?"spin":""}">↻</span></button>${renderUserAvatar(u)}<button type="button" class="action logoutBtn" onclick="handleLogout()" aria-label="Log out">Log out</button></div></div>
+    ${renderProfileOverview(u)}
     ${state.notice?`<div class="notice mb16" role="status" aria-live="polite" aria-atomic="true">${escapeHtml(state.notice)}</div>`:""}
     ${state.error?`<div class="error mb16" role="alert" aria-live="assertive">${escapeHtml(state.error)}</div>`:""}
-    ${u.role==="client"?renderClientPanels(u):u.role==="vendor"?renderVendorPanels(u):renderAdminPanels(u)}
+    <main id="profile-workspace" class="profileWorkspace"><div class="profileSectionHead"><div><span class="profileEyebrow">${role==="client"?"DISCOVER & TRACK":role==="vendor"?"YOUR BUSINESS ACTIVITY":"ADMINISTRATION"} </span><h2>${role==="client"?"Your sourcing activity":role==="vendor"?"Requests and orders":"Platform operations"}</h2></div><span class="profileSectionHint">${role==="client"?"Everything you need to source with confidence":role==="vendor"?"Your incoming work and order pipeline":"Manage users, orders and platform issues"}</span></div>
+    ${role==="client"?renderClientPanels(u):role==="vendor"?renderVendorPanels(u):renderAdminPanels(u)}
+    </main>
     ${renderAccountSettings()}
   </div>`;
 }
