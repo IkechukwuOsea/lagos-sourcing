@@ -9,12 +9,12 @@ assert.ok(scripts.length > 0, "No inline JavaScript was found.");
 for (let i = 0; i < scripts.length; i += 1) {
   const [, attributes, body] = scripts[i];
   const isModule = /\btype\s*=\s*["\']module["\']/i.test(attributes);
-  const filename = \`.tmp-inline-\${i}.\${isModule ? "mjs" : "js"}\`;
+  const filename = ".tmp-inline-" + i + "." + (isModule ? "mjs" : "js");
   writeFileSync(filename, body);
   const result = spawnSync(process.execPath, ["--check", filename], { encoding: "utf8" });
   unlinkSync(filename);
   if (result.status !== 0) {
-    process.stderr.write(result.stderr || result.stdout || \`Syntax check failed for \${filename}.\`);
+    process.stderr.write(result.stderr || result.stdout || ("Syntax check failed for " + filename));
     process.exit(1);
   }
 }
@@ -28,7 +28,7 @@ assert.match(html, /:focus-visible/i, "Keyboard focus styles are required.");
 const buttons = [...html.matchAll(/<button\b[^>]*>/gi)].map((match) => match[0]);
 assert.ok(buttons.length > 0, "No buttons were found.");
 for (const button of buttons) {
-  assert.match(button, /\btype\s*=\s*["\'](?:button|submit|reset)["\']/i, \`Button is missing an explicit type: \${button}\`);
+  assert.match(button, /\btype\s*=\s*["\'](?:button|submit|reset)["\']/i, "Button is missing an explicit type: " + button);
 }
 
 const controls = [...html.matchAll(/<(?:input|select|textarea)\b[^>]*>/gi)].map((match) => match[0]);
@@ -37,11 +37,11 @@ for (const control of controls) {
   if (!id) continue;
   const escapedId = id.replace(/[.*+?^|[\]\\]/g, "\\$&");
   const labelPattern = new RegExp('<label\\b[^>]*\\bfor=["\\\']' + escapedId + '["\\\']', "i");
-  assert.match(html, labelPattern, \`Form control "\${id}" must have an associated label.\`);
+  assert.match(html, labelPattern, "Form control " + id + " must have an associated label.");
 }
 
 const images = [...html.matchAll(/<img\b[^>]*>/gi)].map((match) => match[0]);
-for (const image of images) assert.match(image, /\balt\s*=/i, \`Image is missing alt text: \${image}\`);
+for (const image of images) assert.match(image, /\balt\s*=/i, "Image is missing alt text: " + image);
 
 assert.match(html, /aria-live=["']assertive["']/i, "Account-settings errors must be announced assertively.");
 assert.match(html, /aria-live=["']polite["']/i, "Loading and non-critical status updates must be announced politely.");
