@@ -43,4 +43,11 @@ for (const control of controls) {
 const images = [...html.matchAll(/<img\b[^>]*>/gi)].map((match) => match[0]);
 for (const image of images) assert.match(image, /\balt\s*=/i, `Image is missing alt text: ${image}`);
 
+assert.match(html, /aria-live=["']assertive["']/i, "Account-settings errors must be announced assertively.");
+assert.match(html, /aria-live=["']polite["']/i, "Loading and non-critical status updates must be announced politely.");
+assert.match(html, /!modal\\.contains\\(document\\.activeElement\\)/, "The settings dialog must recover focus when it escapes the dialog.");
+assert.match(html, /getClientRects\\(\\)\\.length\\s*>\\s*0/, "The dialog focus loop must exclude hidden controls.");
+assert.match(html, /id=["']inv-item-cost["'][^>]*min=["']0\\.01["'][^>]*required/i, "Invoice item cost must be positive and required.");
+assert.match(html, /id=["']inv-delivery-cost["'][^>]*min=["']0["'][^>]*required/i, "Invoice delivery cost must be supplied and non-negative.");
+
 process.stdout.write(`Passed: ${scripts.length} inline script syntax checks, ${buttons.length} typed buttons, ${controls.length} labelled form controls, ${images.length} images, and core accessibility checks.\n`);
