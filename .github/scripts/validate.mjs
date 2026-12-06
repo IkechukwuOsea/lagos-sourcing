@@ -35,7 +35,7 @@ const controls = [...html.matchAll(/<(?:input|select|textarea)\b[^>]*>/gi)].map(
 for (const control of controls) {
   const id = (control.match(/\bid=["\']([^"\']+)["\']/i) || [])[1];
   if (!id) continue;
-  const escapedId = id.replace(/[.*+?^|[\]\\]/g, "\\$&");
+  const escapedId = id.replace(/[.*+?^\u0024{}()|[\]\\]/g, "\\$&");
   const labelPattern = new RegExp('<label\\b[^>]*\\bfor=["\\\']' + escapedId + '["\\\']', "i");
   assert.match(html, labelPattern, "Form control " + id + " must have an associated label.");
 }
