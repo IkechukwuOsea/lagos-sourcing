@@ -45,7 +45,7 @@ for (const image of images) assert.match(image, /\balt\s*=/i, "Image is missing 
 
 assert.match(html, /aria-live=["']assertive["']/i, "Account-settings errors must be announced assertively.");
 assert.match(html, /aria-live=["']polite["']/i, "Loading and non-critical status updates must be announced politely.");
-assert.match(html, /!modal\.contains\(document\.activeElement\)/, "The settings dialog must recover focus when it escapes the dialog.");
+assert.match(html, /if\s*\(\s*!modal\.contains\(document\.activeElement\)\s*\)\s*\{\s*event\.preventDefault\(\);\s*\(event\.shiftKey\s*\?\s*last\s*:\s*first\)\.focus\(\);/s, "The settings dialog must redirect escaped keyboard focus to the appropriate boundary control.");
 assert.match(html, /getClientRects\(\)\.length\s*>\s*0/, "The dialog focus loop must exclude hidden controls.");
 assert.match(html, /id=["']inv-item-cost["'][^>]*min=["']0\.01["'][^>]*required/i, "Invoice item cost must be positive and required.");
 assert.match(html, /id=["']inv-delivery-cost["'][^>]*min=["']0["'][^>]*required/i, "Invoice delivery cost must be supplied and non-negative.");
