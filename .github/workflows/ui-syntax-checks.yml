@@ -10,6 +10,7 @@ on:
     branches:
       - main
       - uiux-beta-polish-2026-11-25
+      - frontend-beta-quality-pass-2026-12-04
   workflow_dispatch:
 
 permissions:
