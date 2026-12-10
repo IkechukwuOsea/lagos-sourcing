@@ -761,7 +761,7 @@ function queueHistory(batch,orderId,status){
   });
 }
 
-async function runAction(work, fallbackStateKey, opts={})
+async function runAction(work, fallbackStateKey, opts={}){
   if(actionLock)return false;
   actionLock=true;
   state.error="";state.notice="";if(fallbackStateKey)state[fallbackStateKey]="";state.loadingAction=true;render();
