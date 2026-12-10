@@ -6,6 +6,10 @@
 <title>Lagos Sourcing | Find trusted vendors and track sourcing orders</title>
 <meta name="description" content="Find verified vendors, request products, compare quotes and track sourcing orders with Lagos Sourcing.">
 <meta name="theme-color" content="#005a43">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js">
 
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#F5F3EF;color:#1C1B18}
@@ -325,7 +329,11 @@ function friendlyError(err){
   if(code.includes("permission-denied")) return "Permission denied by Firestore security rules.";
   return err&&err.message?err.message:String(err||"Something went wrong.");
 }
-function userById(id){return state.users.find(u=>u.id===id)}
+let userIndex=new Map(),userIndexSource=null;
+function userById(id){
+  if(userIndexSource!==state.users){userIndex=new Map(state.users.map(u=>[u.id,u]));userIndexSource=state.users;}
+  return userIndex.get(id);
+}
 
 function profileToUser(id,p){
   return {
@@ -338,7 +346,8 @@ function profileToUser(id,p){
     verified:!!p.verified,
     phone:p.phone||"",
     profileImage:p.profileImage||"",
-    createdAt:p.createdAt||null
+    createdAt:p.createdAt||null,
+    _hay:[p.businessName,p.fullName,p.market,...categoriesArray(p.categories)].join(" ").toLowerCase()
   };
 }
 
@@ -416,10 +425,7 @@ async function getOrdersForRole(current){
   }else{
     snap=await getDocs(query(collection(db,"orders"),where("vendorId","==",current.id)));
   }
-  return snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>{
-    const da=asDate(a.createdAt)?.getTime()||0, dbb=asDate(b.createdAt)?.getTime()||0;
-    return dbb-da;
-  });
+  return snap.docs.map(d=>{const data=d.data();return {id:d.id,...data,_t:asDate(data.createdAt)?.getTime()||0};}).sort((a,b)=>b._t-a._t);
 }
 
 function resetRelatedCache(){
@@ -435,7 +441,7 @@ function searchVerifiedVendors(queryText,users=state.users){
   const tokens=qv.split(/\s+/).filter(t=>t.length>1);
   if(!tokens.length) return [];
   return users.filter(u=>u.role==="vendor"&&u.verified).map(v=>{
-    const hay=[v.businessName,v.name,v.market,...v.categories].join(" ").toLowerCase();
+    const hay=v._hay;
     const score=tokens.reduce((n,t)=>n+(hay.includes(t)?1:0),0);
     return {vendor:v,score};
   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(x=>x.vendor);
@@ -486,34 +492,30 @@ async function loadOrderRelated(orderId,status){
   return related;
 }
 
+// Only admins need related documents up front for the dispute queue. Other roles load details on demand.
 async function prefetchRelatedForRole(current,baseOrders){
-  if(current.role==="client") return;
-  const ids=baseOrders.filter(o=>{
-    if(current.role==="admin") return o.status==="disputed";
-    return ["shipped","in_transit","completed","disputed","refunded"].includes(o.status);
-  }).map(o=>o.id);
-  await Promise.all(ids.map(id=>{const order=baseOrders.find(o=>o.id===id);return loadOrderRelated(id,order?order.status:"")}));
+  if(current.role!=="admin") return;
+  await Promise.all(baseOrders.filter(o=>o.status==="disputed"&&!state.relatedLoaded.has(o.id)).map(o=>loadOrderRelated(o.id,o.status)));
 }
 
-async function loadDataForUser(user){
-  const current=await getOwnProfile(user.uid);
-  const [profiles,baseOrders]=await Promise.all([
-    getProfilesForRole(current),
-    getOrdersForRole(current)
-  ]);
-  state.currentUser=current;
-  state.sessionUser=user;
-  state.users=profiles;
+// Invalidate cached shipment/dispute records when an order changes state.
+function invalidateChangedRelated(baseOrders){
+  const prev=new Map(state.orders.map(o=>[o.id,o.status]));
+  for(const o of baseOrders){const before=prev.get(o.id);if(before!==undefined&&before!==(o.status||"requested")){delete state.relatedByOrder[o.id];state.relatedLoaded.delete(o.id);}}
+}
+
+async function loadDataForUser(user,{profiles=true}={}){
+  const reuseProfiles=!profiles&&state.currentUser&&state.currentUser.id===user.uid;
+  const current=reuseProfiles?state.currentUser:await getOwnProfile(user.uid);
+  const [profileList,baseOrders]=await Promise.all([reuseProfiles?Promise.resolve(state.users):getProfilesForRole(current),getOrdersForRole(current)]);
+  invalidateChangedRelated(baseOrders);
+  state.currentUser=current;state.sessionUser=user;state.users=profileList;
   await prefetchRelatedForRole(current,baseOrders);
   state.orders=baseOrders.map(o=>mapOrder(o.id,o,state.relatedByOrder[o.id]||null));
   reconcileUiState();
 }
 
-async function loadData(){
-  const user=auth.currentUser;
-  if(!user) return;
-  await loadDataForUser(user);
-}
+async function loadData(opts){const user=auth.currentUser;if(!user)return;await loadDataForUser(user,opts);}
 
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 let idleTimer = null;
@@ -552,14 +554,12 @@ function armIdleTimer(){
   clearTimeout(idleTimer);
   if(!auth.currentUser) return;
   const remaining=Math.max(0,IDLE_TIMEOUT_MS-(Date.now()-lastActivityAt));
-  idleTimer=setTimeout(autoLogoutForInactivity,remaining);
+  idleTimer=setTimeout(onIdleTimerFired,remaining);
 }
 
-function noteUserActivity(){
-  if(!auth.currentUser) return;
-  lastActivityAt=Date.now();
-  armIdleTimer();
-}
+function onIdleTimerFired(){if(!auth.currentUser)return;if(Date.now()-lastActivityAt>=IDLE_TIMEOUT_MS)autoLogoutForInactivity();else armIdleTimer();}
+
+function noteUserActivity(){if(!auth.currentUser)return;lastActivityAt=Date.now();}
 
 ["mousedown","keydown","touchstart","scroll"].forEach(evt=>{
   window.addEventListener(evt,noteUserActivity,{passive:true});
@@ -761,7 +761,7 @@ function queueHistory(batch,orderId,status){
   });
 }
 
-async function runAction(work, fallbackStateKey){
+async function runAction(work, fallbackStateKey, opts={})
   if(actionLock)return false;
   actionLock=true;
   state.error="";state.notice="";if(fallbackStateKey)state[fallbackStateKey]="";state.loadingAction=true;render();
@@ -769,9 +769,8 @@ async function runAction(work, fallbackStateKey){
   try{
     await work();
     writeSucceeded=true;
-    resetRelatedCache();
     try{
-      await loadData();
+      await loadData({profiles:Boolean(opts.profiles)});
     }catch(refreshError){
       state.notice="Your update was saved, but the dashboard could not refresh automatically. Tap the refresh button to reload the latest data.";
       state.error=friendlyError(refreshError);
@@ -849,7 +848,7 @@ function renderUserAvatar(u){
 
 function renderVendorThumb(v){
   if(v&&v.profileImage){
-    return `<img class="vendorThumb" src="${escapeHtml(v.profileImage)}" alt="${escapeHtml((v.businessName||v.name||"Vendor")+" profile image")}">`;
+    return `<img class="vendorThumb" loading="lazy" decoding="async" src="${escapeHtml(v.profileImage)}" alt="${escapeHtml((v.businessName||v.name||"Vendor")+" profile image")}">`;
   }
   return `<div class="vendorThumbFallback" aria-hidden="true">${escapeHtml(initials(v?(v.businessName||v.name):"Vendor"))}</div>`;
 }
@@ -947,7 +946,7 @@ async function saveAccountSettings(e){
 
   const saved=await runAction(async()=>{
     await updateDoc(doc(db,"users",u.id),updates);
-  },"settingsError");
+  },"settingsError",{profiles:true});
   if(saved){
     state.settingsOpen=false;
     state.settingsError="";
@@ -998,7 +997,7 @@ async function toggleVendorVerified(id){
   const u=userById(id);if(!u)return;
   await runAction(async()=>{
     await updateDoc(doc(db,"users",id),{verified:!u.verified,updatedAt:serverTimestamp()});
-  });
+  },undefined,{profiles:true});
 }
 
 function runVendorSearch(e){
@@ -1483,10 +1482,12 @@ function renderVendorPanels(u){
 }
 
 function renderAdminProgress(){
-  const total=state.orders.length,completed=state.orders.filter(o=>o.status==="completed").length,active=state.orders.filter(o=>!["completed","cancelled","declined","refunded"].includes(o.status)).length;
+  const total=state.orders.length,counts={};
+  for(const o of state.orders) counts[o.status]=(counts[o.status]||0)+1;
+  const completed=counts.completed||0,active=total-completed-(counts.cancelled||0)-(counts.declined||0)-(counts.refunded||0);
   const percent=total?Math.round(completed/total*100):0;
   const stages=[["requested","Requested"],["invoiced","Invoiced"],["escrow_funded","Escrow funded"],["shipped","Shipped"],["in_transit","In transit"],["completed","Completed"]];
-  return `<div class="card p20 mb24"><div class="flex between start"><div><div class="small faint">BACKEND OPERATIONS</div><h2 style="margin:4px 0">Platform progress</h2><div class="small muted">These counts are now loaded from the shared database.</div></div><b style="color:#047857">${percent}% completed</b></div><div class="grid g3 mt16"><div class="card p12"><b>${total}</b><div class="small muted">Total orders</div></div><div class="card p12"><b>${active}</b><div class="small muted">Active</div></div><div class="card p12"><b>${completed}</b><div class="small muted">Completed</div></div></div><div class="mt16">${stages.map(([s,l])=>{const c=state.orders.filter(o=>o.status===s).length,w=total?Math.round(c/total*100):0;return `<div class="mb12"><div class="flex between small"><span>${l}</span><b>${c}</b></div><div class="progressTrack mt4"><div class="progressFill" style="width:${w}%"></div></div></div>`}).join("")}</div></div>`;
+  return `<div class="card p20 mb24"><div class="flex between start"><div><div class="small faint">BACKEND OPERATIONS</div><h2 style="margin:4px 0">Platform progress</h2><div class="small muted">These counts are now loaded from the shared database.</div></div><b style="color:#047857">${percent}% completed</b></div><div class="grid g3 mt16"><div class="card p12"><b>${total}</b><div class="small muted">Total orders</div></div><div class="card p12"><b>${active}</b><div class="small muted">Active</div></div><div class="card p12"><b>${completed}</b><div class="small muted">Completed</div></div></div><div class="mt16">${stages.map(([s,l])=>{const c=counts[s]||0,w=total?Math.round(c/total*100):0;return `<div class="mb12"><div class="flex between small"><span>${l}</span><b>${c}</b></div><div class="progressTrack mt4"><div class="progressFill" style="width:${w}%"></div></div></div>`}).join("")}</div></div>`;
 }
 function renderAdminPanels(){
   const vendors=state.users.filter(u=>u.role==="vendor"),clients=state.users.filter(u=>u.role==="client"),disputes=state.orders.filter(o=>o.status==="disputed");
@@ -1534,12 +1535,13 @@ function renderDashboard(){
     ${renderAccountSettings()}
   </div>`;
 }
+let lastDashboardHtml=null;
 function render(){
   document.body.classList.toggle("modal-open",Boolean(state.settingsOpen));
   const root=document.getElementById("root");
-  if(state.view==="loading")root.innerHTML=`<div class="card p24" role="status" aria-live="polite">Connecting to the backend…</div>`;
-  else if(state.view==="auth"){root.innerHTML=renderAuth();scheduleSensitiveFieldClear();}
-  else root.innerHTML=renderDashboard();
+  if(state.view==="loading"){lastDashboardHtml=null;root.innerHTML=`<div class="card p24" role="status" aria-live="polite">Connecting to the backend…</div>`;}
+  else if(state.view==="auth"){lastDashboardHtml=null;root.innerHTML=renderAuth();scheduleSensitiveFieldClear();}
+  else{const html=renderDashboard();if(html!==lastDashboardHtml){root.innerHTML=html;lastDashboardHtml=html;}}
 }
 
 
