@@ -54,15 +54,15 @@ process.stdout.write("Passed inline JavaScript syntax, UI structure, labels, but
 
 // Client request regression guards: validate the frontend write contract without
 // changing or attempting to validate live Firestore security rules.
-const requestHandler = html.match(/async function submitRequest\\(e\\)\\s*\\{([\\s\\S]*?)\\n\\}/);
+const requestHandler = html.match(/async function submitRequest\(e\)\s*\{([\s\S]*?)\n\}/);
 assert.ok(requestHandler, "The client request submission handler must exist.");
 const requestBody = requestHandler[1];
-assert.match(requestBody, /writeBatch\\(db\\)/, "Client requests must keep the order and initial history writes atomic.");
-assert.match(requestBody, /doc\\(collection\\(db,\\s*["']orders["']\\)\\)/, "Client requests must create an order document.");
-assert.match(requestBody, /clientId:\\s*auth\\.currentUser\\.uid/, "The order must identify the authenticated client.");
+assert.match(requestBody, /writeBatch\(db\)/, "Client requests must keep the order and initial history writes atomic.");
+assert.match(requestBody, /doc\(collection\(db,\s*["']orders["']\)\)/, "Client requests must create an order document.");
+assert.match(requestBody, /clientId:\s*auth\.currentUser\.uid/, "The order must identify the authenticated client.");
 assert.match(requestBody, /vendorId,/, "The order must identify its selected vendor.");
-assert.match(requestBody, /itemDesc:\\s*item/, "The order must include the validated item description.");
-assert.match(requestBody, /status:\\s*["']requested["']/, "New orders must start in the requested state.");
-assert.match(requestBody, /queueHistory\\(batch,\\s*orderRef\\.id,\\s*["']requested["']\\)/, "The initial requested status must be recorded in order history.");
-assert.match(requestBody, /await batch\\.commit\\(\\)/, "The client request batch must be committed.");
-assert.match(html, /code\\.includes\\(["']permission-denied["']\\)/, "Firestore permission failures must be translated into a user-facing message.");
+assert.match(requestBody, /itemDesc:\s*item/, "The order must include the validated item description.");
+assert.match(requestBody, /status:\s*["']requested["']/, "New orders must start in the requested state.");
+assert.match(requestBody, /queueHistory\(batch,\s*orderRef\.id,\s*["']requested["']\)/, "The initial requested status must be recorded in order history.");
+assert.match(requestBody, /await batch\.commit\(\)/, "The client request batch must be committed.");
+assert.match(html, /code\.includes\(["']permission-denied["']\)/, "Firestore permission failures must be translated into a user-facing message.");
