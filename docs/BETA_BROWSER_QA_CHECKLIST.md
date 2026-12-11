@@ -78,6 +78,16 @@ For each failed check, record the role, steps, expected result, actual result, b
 - [ ] Published site is reachable from the intended user networks.
 - [ ] Backend/security review is completed separately before production use.
 
+## Current beta blocker: client sourcing request submission
+
+- [ ] Repeat a client request against the approved Firebase test project after the backend rules review.
+- [ ] Confirm the order document and its initial `requested` history entry are both created successfully.
+- [ ] Confirm a permission-denied response is no longer returned for an otherwise valid client request.
+
+**Observed during beta preparation (11 December 2026):** the client request form rendered, but submission displayed “Permission denied by Firestore security rules.” The frontend submits an atomic batch containing an `orders` document and an `orderHistory` document. A denial of either write rejects the whole batch. The frontend cannot determine which write was denied from this generic Firebase error.
+
+**Required manual backend handoff:** review the live Firestore rules and authenticated test-user/profile state for both collections, including the client ownership and vendor association checks. Keep the rules restrictive. Do not make broad authenticated-user write access or disable rules as a workaround. No Firebase or backend changes are included in this repository work.
+
 ## Known scope boundaries
 
 - Escrow is a UI/workflow simulation, not payment processing. Never collect, hold, or transfer real money through it.
