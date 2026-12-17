@@ -941,9 +941,12 @@ async function saveAccountSettings(e){
     updates.businessName=business;
     updates.market=market;
     updates.categories=categories;
-    updates.profileImage=state.profileImageDraft||"";
+    // Profile-image writes are intentionally deferred until the matching
+    // Firestore rule is reviewed. Do not include an unchanged image field
+    // in ordinary profile-detail updates.
   }
 
+  const imageChangePending=u.role==="vendor"&&(state.profileImageDraft||"")!==(u.profileImage||"");
   const saved=await runAction(async()=>{
     await updateDoc(doc(db,"users",u.id),updates);
   },"settingsError",{profiles:true});
@@ -951,7 +954,9 @@ async function saveAccountSettings(e){
     state.settingsOpen=false;
     state.settingsError="";
     state.profileImageDraft="";
-    if(!state.error) state.notice="Profile updated successfully.";
+    if(!state.error) state.notice=imageChangePending
+      ?"Profile details saved. The image change was not saved and is pending Firebase security-rule review."
+      :"Profile updated successfully.";
     render();
     setTimeout(restoreAccountSettingsFocus,0);
   }

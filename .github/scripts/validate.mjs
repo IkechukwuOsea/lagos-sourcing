@@ -50,4 +50,13 @@ assert.match(html, /getClientRects\(\)\.length\s*>\s*0/, "The dialog focus loop 
 assert.match(html, /id=["']inv-item-cost["'][^>]*min=["']0\.01["'][^>]*required/i, "Invoice item cost must be positive and required.");
 assert.match(html, /id=["']inv-delivery-cost["'][^>]*min=["']0["'][^>]*required/i, "Invoice delivery cost must be supplied and non-negative.");
 
+// Vendor profile updates must not include the image field until Firestore rules are reviewed.
+const saveProfile = html.match(/async function saveAccountSettings\(e\)\s*\{([\s\S]*?)\n\}/);
+assert.ok(saveProfile, "The account settings save handler must exist.");
+assert.match(saveProfile[1], /updateDoc\(doc\(db,\s*["']users["'],\s*u\.id\),\s*updates\)/, "Profile details must be saved to the user's profile.");
+assert.doesNotMatch(saveProfile[1], /updates\.profileImage\s*=/, "Profile detail updates must not write profileImage.");
+assert.match(saveProfile[1], /imageChangePending/, "Pending image changes must be distinguished from detail saves.");
+assert.match(saveProfile[1], /Profile details saved\. The image change was not saved/, "Users must be told when image changes are deferred.");
+assert.doesNotMatch(saveProfile[1], /if\s*\(state\.profileImageDraft\)\s*\{[\s\S]*?return/, "An image draft must not block ordinary profile saves.");
+
 process.stdout.write("Passed inline JavaScript syntax, UI structure, labels, buttons, images, dialog accessibility, live feedback, and invoice validation checks.\n");
