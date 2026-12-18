@@ -78,15 +78,15 @@ For each failed check, record the role, steps, expected result, actual result, b
 - [ ] Published site is reachable from the intended user networks.
 - [ ] Backend/security review is completed separately before production use.
 
-## Current beta blocker: client sourcing request submission
+## Client sourcing request submission — user test passed
 
-- [ ] Repeat a client request against the approved Firebase test project after the backend rules review.
-- [ ] Confirm the order document and its initial `requested` history entry are both created successfully.
-- [ ] Confirm a permission-denied response is no longer returned for an otherwise valid client request.
+- [x] Client request submission completed successfully in the user's latest Firebase Stage 2A test.
+- [x] Initial `orderHistory` collection confirmed to exist.
+- [x] Vendor test account confirmed verified.
+- [ ] Repeat the test after any future Firestore rules or authentication changes.
+- [ ] Confirm the created order and its initial `requested` history entry in Firestore during the manual backend review.
 
-**Observed during beta preparation (11 December 2026):** the client request form rendered, but submission displayed “Permission denied by Firestore security rules.” The frontend submits an atomic batch containing an `orders` document and an `orderHistory` document. A denial of either write rejects the whole batch. The frontend cannot determine which write was denied from this generic Firebase error.
-
-**Required manual backend handoff:** review the live Firestore rules and authenticated test-user/profile state for both collections, including the client ownership and vendor association checks. Keep the rules restrictive. Do not make broad authenticated-user write access or disable rules as a workaround. No Firebase or backend changes are included in this repository work.
+**User-reported verification:** the client order submission succeeded; the profile collection is `users`, the vendor is verified, and `orderHistory` exists. This is a manual user test, not proof supplied by GitHub Actions. The static regression guards validate the frontend write contract only and do not test live Firestore authorization.
 
 ## Known scope boundaries
 
