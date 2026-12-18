@@ -24,6 +24,9 @@ The repository includes a lightweight GitHub Actions workflow that checks:
 - Labels for form controls.
 - Image alternative text.
 - Core accessibility hooks and responsive viewport configuration.
+- Client sourcing-request submission structure, including atomic order/history creation and required ownership/status fields.
+
+These static guards verify the frontend contract only; they do not test live Firestore permissions.
 
 To run the checks locally, use Node.js 20 or newer:
 
