@@ -335,7 +335,7 @@ function userById(id){
   return userIndex.get(id);
 }
 
-function profileToUser(id,p){
+function profileToUser(id,p,{includePrivate=false}={}){
   return {
     id,
     name:p.fullName||"Unnamed user",
@@ -344,7 +344,7 @@ function profileToUser(id,p){
     market:p.market||"",
     categories:categoriesArray(p.categories),
     verified:!!p.verified,
-    phone:p.phone||"",
+    phone:includePrivate?(p.phone||""):"",
     profileImage:p.profileImage||"",
     createdAt:p.createdAt||null,
     _hay:[p.businessName,p.fullName,p.market,...categoriesArray(p.categories)].join(" ").toLowerCase()
@@ -399,7 +399,7 @@ function mapOrder(id,row,related){
 async function getOwnProfile(uid){
   const snap=await getDoc(doc(db,"users",uid));
   if(!snap.exists()) throw new Error("Your Firebase Authentication account has no matching Firestore users profile.");
-  return profileToUser(snap.id,snap.data());
+  return profileToUser(snap.id,snap.data(),{includePrivate:true});
 }
 
 async function getProfilesForRole(current){
@@ -425,7 +425,7 @@ async function getOrdersForRole(current){
   }else{
     snap=await getDocs(query(collection(db,"orders"),where("vendorId","==",current.id)));
   }
-  return snap.docs.map(d=>{const data=d.data();return {id:d.id,...data,_t:asDate(data.createdAt)?.getTime()||0};}).sort((a,b)=>b._t-a._t);
+  return snap.docs.map(d=>{const data=d.data();return {...data,id:d.id,_t:asDate(data.createdAt)?.getTime()||0};}).sort((a,b)=>b._t-a._t);
 }
 
 function resetRelatedCache(){
@@ -473,7 +473,7 @@ function reconcileUiState(){
 
 async function loadOrderRelated(orderId,status){
   const needsShipment=["shipped","in_transit","completed","disputed","refunded"].includes(status);
-  const needsDispute=["disputed","refunded"].includes(status);
+  const needsDispute=state.currentUser?.role==="admin"&&["disputed","refunded"].includes(status);
   const [shipmentSnap,disputeSnap]=await Promise.all([
     needsShipment?getDoc(doc(db,"shipments",orderId)):Promise.resolve(null),
     needsDispute?getDoc(doc(db,"disputes",orderId)):Promise.resolve(null)
@@ -495,7 +495,9 @@ async function loadOrderRelated(orderId,status){
 // Only admins need related documents up front for the dispute queue. Other roles load details on demand.
 async function prefetchRelatedForRole(current,baseOrders){
   if(current.role!=="admin") return;
-  await Promise.all(baseOrders.filter(o=>o.status==="disputed"&&!state.relatedLoaded.has(o.id)).map(o=>loadOrderRelated(o.id,o.status)));
+  const pending=baseOrders.filter(o=>o.status==="disputed"&&!state.relatedLoaded.has(o.id));
+  const results=await Promise.allSettled(pending.map(o=>loadOrderRelated(o.id,o.status)));
+  results.forEach((result,index)=>{if(result.status==="rejected")console.warn("Could not preload dispute details for order",pending[index].id,result.reason);});
 }
 
 // Invalidate cached shipment/dispute records when an order changes state.
@@ -559,7 +561,7 @@ function armIdleTimer(){
 
 function onIdleTimerFired(){if(!auth.currentUser)return;if(Date.now()-lastActivityAt>=IDLE_TIMEOUT_MS)autoLogoutForInactivity();else armIdleTimer();}
 
-function noteUserActivity(){if(!auth.currentUser)return;lastActivityAt=Date.now();}
+function noteUserActivity(){if(!auth.currentUser)return;if(Date.now()-lastActivityAt>=IDLE_TIMEOUT_MS){autoLogoutForInactivity();return;}lastActivityAt=Date.now();armIdleTimer();}
 
 ["mousedown","keydown","touchstart","scroll"].forEach(evt=>{
   window.addEventListener(evt,noteUserActivity,{passive:true});
@@ -973,7 +975,7 @@ function renderAccountSettings(){
         ${state.profileImageDraft?`<img class="profilePreview" src="${escapeHtml(state.profileImageDraft)}" alt="Vendor image preview">`:`<div class="profilePreviewFallback">${escapeHtml(initials(u.businessName||u.name))}</div>`}
         <div style="flex:1;min-width:0">
           <input id="settings-image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="settings-image-help" onchange="handleVendorImage(event)">
-          <div class="imageHelp" id="settings-image-help">JPG, PNG or WebP. The app automatically resizes the image before saving it to your vendor profile.</div>
+          <div class="imageHelp" id="settings-image-help">JPG, PNG or WebP. The image is previewed here; saving is pending Firebase storage and security-rule review.</div>
           ${state.profileImageDraft?`<button type="button" class="action danger small mt8" onclick="removeVendorImage()">Remove image</button>`:""}
         </div>
       </div>
@@ -1227,7 +1229,7 @@ async function resolveDispute(id,resolution){
 }
 
 function displayStatusKey(status,role){
-  return status==="refunded"&&role==="vendor"?"disputed":status;
+  return status;
 }
 function displayStatusLabel(status,role,flow=false){
   const key=displayStatusKey(status,role);
