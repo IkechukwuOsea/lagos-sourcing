@@ -1,6 +1,6 @@
 # Firestore Rules proposal — review only
 
-Status: **Draft only. Do not publish to Firebase yet.**
+Status: **Draft only. Do not publish to Firebase yet.** The user confirmed that the uploaded rules text matches the currently deployed Firebase rules.
 
 This proposal is based on the Firestore Rules text uploaded on 23 December 2026 (Pasted text(5).txt). The repository's current main branch does not contain a tracked firestore.rules file, so this draft is deliberately stored under docs/ rather than at the Firebase CLI default path.
 
@@ -34,9 +34,10 @@ Required follow-up: move internal notes to a separate admin-only document/collec
 
 ### C. Compatibility / deployment checks required
 
-- The existing frontend must be checked to confirm that order status changes and their orderHistory writes are committed in the same Firestore batch. If it writes them separately, the stricter history rule will reject those history writes.
-- Verify the frontend's shipment creation/update batches against the stricter verified-vendor and order-status conditions.
-- Confirm the deployed Firebase Rules exactly match the uploaded 23 December rules file. The GitHub repository currently has no tracked rules file, so this draft is not proof of what Firebase is currently enforcing.
+- The user confirmed on 23 December 2026 that the uploaded rules text is the same ruleset currently deployed in Firebase. The repository still has no tracked Firebase Rules file; this proposal remains under docs/ and is not wired to Firebase CLI deployment.
+- Frontend compatibility was inspected in index.html on main: order creation, invoice, decline, cancellation, funding, shipping, in-transit, receipt confirmation, dispute creation and dispute resolution all write the order status and corresponding orderHistory entry in the same writeBatch. Shipment creation is batched with the shipped order update; marking in-transit batches the order update and shipment merge. This matches the proposal's atomic-write assumptions.
+- The stricter shipment update check reads the pre-write order state; the current mark-in-transit batch moves the order from shipped to in_transit, so the pre-write state is shipped and satisfies the proposed condition.
+- No Firebase Emulator Suite / Rules Playground compile or integration tests have been run. The GitHub UI JavaScript Actions workflow does not compile or prove Firestore Rules correctness.
 - The draft has not been run through the Firebase Emulator Suite or the Firestore Rules Playground. GitHub's current UI JavaScript checks do not compile or prove Firestore Rules correctness.
 - Existing verified vendors and active orders must be tested before deployment; de-verification intentionally blocks vendor workflow actions and blocks new client funding, while leaving client/vendor order reads available.
 
