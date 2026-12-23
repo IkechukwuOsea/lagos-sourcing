@@ -1304,7 +1304,7 @@ function renderTracking(o,forceExpanded=false){
   const carrier=o.shipment&&o.shipment.carrier?o.shipment.carrier:"—";
   const tracking=o.shipment&&o.shipment.tracking_number?o.shipment.tracking_number:"—";
   const loading=state.relatedLoading.has(o.id);
-  const flowBody=`<div class="flowHead"><div class="flowHeadTitle">Track your order</div><button type="button" class="action receiptBtn" onclick="printOrderReceipt('${o.id}')">▣ &nbsp; Print receipt</button></div>
+  const flowBody=`<div class="flowHead"><div class="flowHeadTitle">Track your order</div><button type="button" class="action receiptBtn" data-action="print-receipt" data-order-id="${escapeHtml(o.id)}">▣ &nbsp; Print receipt</button></div>
     <div class="flowTimelineWrap"><div class="flowTimeline">${nodes}</div></div>
     ${loading?`<div class="shipmentNote"><b>Loading shipment details…</b></div>`:""}
     ${o.shipmentProof?`<div class="shipmentNote"><b>Shipment details:</b> ${escapeHtml(o.shipmentProof)}</div>`:""}
@@ -1381,7 +1381,7 @@ function renderOrderSummary(o,counterparty){
   const amount=o.totalCost!=null?formatNaira(o.totalCost):(o.status==="requested"?"Quote pending":"—");
   return `<div class="orderSummaryCard">
     <div class="orderSummaryMain"><div><div class="orderSummaryTitle">${escapeHtml(o.itemDesc||"Order")}</div><div class="orderSummaryMeta">${escapeHtml(counterparty||"")} · ${escapeHtml(displayDate(o.createdAt)||"Date unavailable")}</div></div>${statusBadge(o.status,role)}</div>
-    <div class="orderSummaryBottom"><div class="orderSummaryAmount"><small>${o.totalCost!=null?"ORDER TOTAL":"ORDER VALUE"}</small>${escapeHtml(amount)}</div><button type="button" class="btn-primary action viewOrderBtn" onclick="openOrderDetails('${o.id}')">View order →</button></div>
+    <div class="orderSummaryBottom"><div class="orderSummaryAmount"><small>${o.totalCost!=null?"ORDER TOTAL":"ORDER VALUE"}</small>${escapeHtml(amount)}</div><button type="button" class="btn-primary action viewOrderBtn" data-action="open-order" data-order-id="${escapeHtml(o.id)}">View order →</button></div>
   </div>`;
 }
 
@@ -1422,10 +1422,10 @@ function renderOrderDetails(o,role){
 
   if(role==="client"){
     const disputing=state.disputingOrderId===o.id;
-    if(["requested","invoiced"].includes(o.status)) actions+=`<button type="button" class="action danger" onclick="cancelOrder('${o.id}')">Cancel order</button>`;
-    if(o.status==="invoiced") actions+=`<button type="button" class="btn-primary action" onclick="fundEscrow('${o.id}')">Simulate escrow funding</button>`;
+    if(["requested","invoiced"].includes(o.status)) actions+=`<button type="button" class="action danger" data-action="cancel-order" data-order-id="${escapeHtml(o.id)}">Cancel order</button>`;
+    if(o.status==="invoiced") actions+=`<button type="button" class="btn-primary action" data-action="fund-escrow" data-order-id="${escapeHtml(o.id)}">Simulate escrow funding</button>`;
     if(["shipped","in_transit"].includes(o.status)){
-      actions+=disputing?`<form onsubmit="submitDispute(event)" class="grid" style="width:100%;max-width:620px"><label class="small" for="dispute-reason">Reason for dispute</label><textarea id="dispute-reason" rows="3" maxlength="1500" placeholder="Explain the problem" required></textarea>${state.disputeError?`<div class="error">${escapeHtml(state.disputeError)}</div>`:""}<div class="detailActions"><button type="submit" class="redbtn action">Submit dispute</button><button type="button" class="action" onclick="closeDisputeForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" onclick="confirmReceipt('${o.id}')">Confirm received</button><button type="button" class="action danger" onclick="openDisputeForm('${o.id}')">Raise dispute</button>`;
+      actions+=disputing?`<form onsubmit="submitDispute(event)" class="grid" style="width:100%;max-width:620px"><label class="small" for="dispute-reason">Reason for dispute</label><textarea id="dispute-reason" rows="3" maxlength="1500" placeholder="Explain the problem" required></textarea>${state.disputeError?`<div class="error">${escapeHtml(state.disputeError)}</div>`:""}<div class="detailActions"><button type="submit" class="redbtn action">Submit dispute</button><button type="button" class="action" onclick="closeDisputeForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" data-action="confirm-receipt" data-order-id="${escapeHtml(o.id)}">Confirm received</button><button type="button" class="action danger" data-action="open-dispute" data-order-id="${escapeHtml(o.id)}">Raise dispute</button>`;
     }
     if(o.status==="requested") message=`<div class="notice detailMessage">Your request has been sent. The vendor has not quoted yet.</div>`;
     if(o.status==="escrow_funded") message=`<div class="notice detailMessage">Escrow state recorded. The vendor can now source and ship this item.</div>`;
@@ -1436,14 +1436,14 @@ function renderOrderDetails(o,role){
     const invoiceOpen=state.invoicingOrderId===o.id;
     const shipOpen=state.shippingOrderId===o.id;
     if(o.status==="requested"){
-      actions=invoiceOpen?`<form onsubmit="submitInvoice(event)" class="grid g2" style="width:100%;max-width:680px"><div><label class="small" for="inv-item-cost">Item cost (₦)</label><input id="inv-item-cost" type="number" min="0.01" step="0.01" required></div><div><label class="small" for="inv-delivery-cost">Delivery (₦)</label><input id="inv-delivery-cost" type="number" min="0" step="0.01" required></div>${state.invoiceError?`<div class="error" style="grid-column:1/-1">${escapeHtml(state.invoiceError)}</div>`:""}<div class="detailActions" style="grid-column:1/-1"><button type="submit" class="btn-primary action">Generate invoice</button><button type="button" class="action" onclick="closeInvoiceForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" onclick="openInvoiceForm('${o.id}')">Quote & invoice</button><button type="button" class="action" onclick="declineRequest('${o.id}')">Decline</button>`;
+      actions=invoiceOpen?`<form onsubmit="submitInvoice(event)" class="grid g2" style="width:100%;max-width:680px"><div><label class="small" for="inv-item-cost">Item cost (₦)</label><input id="inv-item-cost" type="number" min="0.01" step="0.01" required></div><div><label class="small" for="inv-delivery-cost">Delivery (₦)</label><input id="inv-delivery-cost" type="number" min="0" step="0.01" required></div>${state.invoiceError?`<div class="error" style="grid-column:1/-1">${escapeHtml(state.invoiceError)}</div>`:""}<div class="detailActions" style="grid-column:1/-1"><button type="submit" class="btn-primary action">Generate invoice</button><button type="button" class="action" onclick="closeInvoiceForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" data-action="open-invoice" data-order-id="${escapeHtml(o.id)}">Quote & invoice</button><button type="button" class="action" data-action="decline-request" data-order-id="${escapeHtml(o.id)}">Decline</button>`;
     }
     if(o.status==="invoiced") message=`<div class="notice detailMessage">Quote sent. Waiting for the client to fund escrow.</div>`;
     if(o.status==="escrow_funded"){
-      actions=shipOpen?`<form onsubmit="submitShipment(event)" class="grid" style="width:100%;max-width:680px"><div><label class="small" for="ship-carrier">Carrier</label><input id="ship-carrier" placeholder="Courier/company"></div><div><label class="small" for="ship-tracking">Tracking number</label><input id="ship-tracking" placeholder="Tracking number"></div><div><label class="small" for="ship-notes">Shipment notes</label><textarea id="ship-notes" rows="3"></textarea></div>${state.shipError?`<div class="error">${escapeHtml(state.shipError)}</div>`:""}<div class="detailActions"><button type="submit" class="btn-primary action">Mark shipped</button><button type="button" class="action" onclick="closeShipForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" onclick="openShipForm('${o.id}')">Log shipment</button>`;
+      actions=shipOpen?`<form onsubmit="submitShipment(event)" class="grid" style="width:100%;max-width:680px"><div><label class="small" for="ship-carrier">Carrier</label><input id="ship-carrier" placeholder="Courier/company"></div><div><label class="small" for="ship-tracking">Tracking number</label><input id="ship-tracking" placeholder="Tracking number"></div><div><label class="small" for="ship-notes">Shipment notes</label><textarea id="ship-notes" rows="3"></textarea></div>${state.shipError?`<div class="error">${escapeHtml(state.shipError)}</div>`:""}<div class="detailActions"><button type="submit" class="btn-primary action">Mark shipped</button><button type="button" class="action" onclick="closeShipForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" data-action="open-ship" data-order-id="${escapeHtml(o.id)}">Log shipment</button>`;
       message=`<div class="notice detailMessage">Escrow state is recorded. Source the item and log shipment when it leaves you.</div>`;
     }
-    if(o.status==="shipped") actions=`<button type="button" class="btn-primary action" onclick="markInTransit('${o.id}')">Mark in transit</button>`;
+    if(o.status==="shipped") actions=`<button type="button" class="btn-primary action" data-action="mark-transit" data-order-id="${escapeHtml(o.id)}">Mark in transit</button>`;
     if(o.status==="disputed"||o.status==="refunded") message=`<div class="error detailMessage">This transaction is under/has gone through dispute review. Admin controls the resolution.</div>`;
     if(o.status==="declined") message=`<div class="muted text14 detailMessage">You declined this sourcing request.</div>`;
   }
@@ -1472,7 +1472,7 @@ function renderClientPanels(u){
   const shown=state.searchResults===null?vendors:state.searchResults;
   const my=state.orders.filter(o=>o.clientId===u.id);
   const requestBox=state.requestingVendorId?(()=>{const v=userById(state.requestingVendorId);return `<div class="card p20 mb16 requestBox"><b>Request an item from ${escapeHtml(v?(v.businessName||v.name):"vendor")}</b><form onsubmit="submitRequest(event)" class="grid mt12"><label class="small" for="req-item">What do you want sourced?</label><textarea id="req-item" rows="3" maxlength="1000" placeholder="Describe the exact item you want" required></textarea>${state.requestError?`<div class="error">${escapeHtml(state.requestError)}</div>`:""}<div class="flex gap8"><button type="submit" class="btn-primary action">Send request</button><button type="button" class="action" onclick="closeRequestForm()">Close</button></div></form></div>`})():"";
-  const vendorCards=shown.length?shown.map(v=>`<div class="vendorCard"><div class="flex between center gap12"><div class="vendorIdentity">${renderVendorThumb(v)}<div style="min-width:0"><div class="vendorName">${escapeHtml(v.businessName||v.name)}</div><div class="vendorMeta">${escapeHtml(v.market||"")}</div><div class="vendorCats">${escapeHtml(v.categories.join(", "))}</div></div></div><button type="button" class="btn-primary action" onclick="openRequestForm('${v.id}')">Request item</button></div></div>`).join(""):`<div class="surfaceCard muted text14">No matching verified vendors.</div>`;
+  const vendorCards=shown.length?shown.map(v=>`<div class="vendorCard"><div class="flex between center gap12"><div class="vendorIdentity">${renderVendorThumb(v)}<div style="min-width:0"><div class="vendorName">${escapeHtml(v.businessName||v.name)}</div><div class="vendorMeta">${escapeHtml(v.market||"")}</div><div class="vendorCats">${escapeHtml(v.categories.join(", "))}</div></div></div><button type="button" class="btn-primary action" data-action="open-request" data-vendor-id="${escapeHtml(v.id)}">Request item</button></div></div>`).join(""):`<div class="surfaceCard muted text14">No matching verified vendors.</div>`;
   const orders=my.length?my.map(o=>{const v=userById(o.vendorId);return renderOrderSummary(o,v?(v.businessName||v.name):(o.vendorName||"Vendor"))}).join(""):`<div class="orderCompactEmpty">No orders yet. Find a verified vendor to start a sourcing request.</div>`;
   return `${requestBox}<div class="clientLayout"><div><div class="surfaceCard"><h2 class="panelHeading" style="font-size:17px;margin-bottom:0">Find a verified vendor</h2><form onsubmit="runVendorSearch(event)" class="searchRow" role="search" aria-label="Search verified vendors"><label class="srOnly" for="vendor-search">Search verified vendors</label><input id="vendor-search" type="search" value="${escapeHtml(state.searchQuery)}" placeholder="e.g. MacBook, phone, electronics"><button type="submit" class="btn-primary action">Search</button></form>${state.searchResults!==null?`<button type="button" class="action small mt12" onclick="clearVendorSearch()">Clear search</button>`:""}</div><div class="vendorList">${vendorCards}</div></div><div class="ordersColumn"><h2 class="panelHeading">My orders</h2><div class="ordersList">${orders}</div></div></div>`;
 }
@@ -1497,8 +1497,8 @@ function renderAdminProgress(){
 }
 function renderAdminPanels(){
   const vendors=state.users.filter(u=>u.role==="vendor"),clients=state.users.filter(u=>u.role==="client"),disputes=state.orders.filter(o=>o.status==="disputed");
-  const disputeRows=disputes.length?disputes.map(o=>{const c=userById(o.clientId),v=userById(o.vendorId);return `<div class="card p16"><b>${escapeHtml(o.itemDesc)}</b><div class="small muted mt4">Client: ${escapeHtml(c?c.name:(o.clientName||"Unknown"))} · Vendor: ${escapeHtml(v?(v.businessName||v.name):(o.vendorName||"Unknown"))}</div><div class="error mt12">${escapeHtml(o.dispute?o.dispute.reason:"No reason")}</div><label class="small" for="dispute-notes-${o.id}">Admin notes</label><textarea id="dispute-notes-${o.id}" class="mt12" rows="2" placeholder="Admin notes"></textarea><div class="flex gap8 mt8"><button type="button" class="btn-primary action" onclick="resolveDispute('${o.id}','release')">Release to vendor</button><button type="button" class="redbtn action" onclick="resolveDispute('${o.id}','refund')">Refund client</button></div></div>`}).join(""):`<div class="muted text14">No open disputes.</div>`;
-  const rows=state.users.map(u=>`<tr><td class="mono small">${escapeHtml(u.id)}</td><td>${escapeHtml(u.name)}</td><td>${roleBadge(u.role)}</td><td>${escapeHtml(u.businessName||"—")}</td><td>${u.role==="vendor"?`<button type="button" class="action small ${u.verified?"verifyDone":"verifyPending"}" onclick="toggleVendorVerified('${u.id}')">${u.verified?"Verified ✓":"Verify now"}</button>`:"—"}</td></tr>`).join("");
+  const disputeRows=disputes.length?disputes.map(o=>{const c=userById(o.clientId),v=userById(o.vendorId);return `<div class="card p16"><b>${escapeHtml(o.itemDesc)}</b><div class="small muted mt4">Client: ${escapeHtml(c?c.name:(o.clientName||"Unknown"))} · Vendor: ${escapeHtml(v?(v.businessName||v.name):(o.vendorName||"Unknown"))}</div><div class="error mt12">${escapeHtml(o.dispute?o.dispute.reason:"No reason")}</div><label class="small" for="dispute-notes-${o.id}">Admin notes</label><textarea id="dispute-notes-${o.id}" class="mt12" rows="2" placeholder="Admin notes"></textarea><div class="flex gap8 mt8"><button type="button" class="btn-primary action" data-action="resolve-release" data-order-id="${escapeHtml(o.id)}">Release to vendor</button><button type="button" class="redbtn action" data-action="resolve-refund" data-order-id="${escapeHtml(o.id)}">Refund client</button></div></div>`}).join(""):`<div class="muted text14">No open disputes.</div>`;
+  const rows=state.users.map(u=>`<tr><td class="mono small">${escapeHtml(u.id)}</td><td>${escapeHtml(u.name)}</td><td>${roleBadge(u.role)}</td><td>${escapeHtml(u.businessName||"—")}</td><td>${u.role==="vendor"?`<button type="button" class="action small ${u.verified?"verifyDone":"verifyPending"}" data-action="toggle-vendor" data-user-id="${escapeHtml(u.id)}">${u.verified?"Verified ✓":"Verify now"}</button>`:"—"}</td></tr>`).join("");
   return `${renderAdminProgress()}<div class="grid g3 mb24"><div class="card p16"><b>${clients.length}</b><div class="small muted">Clients</div></div><div class="card p16"><b>${vendors.filter(v=>v.verified).length}/${vendors.length}</b><div class="small muted">Verified vendors</div></div><div class="card p16"><b>${disputes.length}</b><div class="small muted">Open disputes</div></div></div><h2>Dispute queue</h2><div class="grid mb24">${disputeRows}</div><div class="card p16"><h2>Registered profiles</h2><div style="overflow-x:auto"><table><caption class="srOnly">Registered platform profiles and vendor verification status</caption><thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Business</th><th scope="col">Verification</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
@@ -1559,6 +1559,30 @@ Object.assign(window,{
   openDisputeForm,closeDisputeForm,submitDispute,resolveDispute,printOrderReceipt,handleFlowToggle,
   openAccountSettings,closeAccountSettings,saveAccountSettings,handleVendorImage,removeVendorImage,
   openOrderDetails,closeOrderDetails
+});
+
+
+document.addEventListener("click",event=>{
+  const control=event.target.closest("[data-action]");
+  if(!control)return;
+  const action=control.dataset.action;
+  const orderId=control.dataset.orderId;
+  switch(action){
+    case "print-receipt": printOrderReceipt(orderId); break;
+    case "open-order": openOrderDetails(orderId); break;
+    case "cancel-order": cancelOrder(orderId); break;
+    case "fund-escrow": fundEscrow(orderId); break;
+    case "confirm-receipt": confirmReceipt(orderId); break;
+    case "open-dispute": openDisputeForm(orderId); break;
+    case "open-invoice": openInvoiceForm(orderId); break;
+    case "decline-request": declineRequest(orderId); break;
+    case "open-ship": openShipForm(orderId); break;
+    case "mark-transit": markInTransit(orderId); break;
+    case "resolve-release": resolveDispute(orderId,"release"); break;
+    case "resolve-refund": resolveDispute(orderId,"refund"); break;
+    case "toggle-vendor": toggleVendorVerified(control.dataset.userId); break;
+    case "open-request": openRequestForm(control.dataset.vendorId); break;
+  }
 });
 
 console.info(`Lagos Sourcing ${APP_VERSION}`);
