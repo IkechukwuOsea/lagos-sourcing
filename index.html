@@ -335,7 +335,7 @@ function userById(id){
   return userIndex.get(id);
 }
 
-function profileToUser(id,p){
+function profileToUser(id,p,{includePrivate=false}={}){
   return {
     id,
     name:p.fullName||"Unnamed user",
@@ -344,7 +344,7 @@ function profileToUser(id,p){
     market:p.market||"",
     categories:categoriesArray(p.categories),
     verified:!!p.verified,
-    phone:p.phone||"",
+    phone:includePrivate?(p.phone||""):"",
     profileImage:p.profileImage||"",
     createdAt:p.createdAt||null,
     _hay:[p.businessName,p.fullName,p.market,...categoriesArray(p.categories)].join(" ").toLowerCase()
@@ -399,7 +399,7 @@ function mapOrder(id,row,related){
 async function getOwnProfile(uid){
   const snap=await getDoc(doc(db,"users",uid));
   if(!snap.exists()) throw new Error("Your Firebase Authentication account has no matching Firestore users profile.");
-  return profileToUser(snap.id,snap.data());
+  return profileToUser(snap.id,snap.data(),{includePrivate:true});
 }
 
 async function getProfilesForRole(current){
@@ -425,7 +425,7 @@ async function getOrdersForRole(current){
   }else{
     snap=await getDocs(query(collection(db,"orders"),where("vendorId","==",current.id)));
   }
-  return snap.docs.map(d=>{const data=d.data();return {id:d.id,...data,_t:asDate(data.createdAt)?.getTime()||0};}).sort((a,b)=>b._t-a._t);
+  return snap.docs.map(d=>{const data=d.data();return {...data,id:d.id,_t:asDate(data.createdAt)?.getTime()||0};}).sort((a,b)=>b._t-a._t);
 }
 
 function resetRelatedCache(){
@@ -473,7 +473,7 @@ function reconcileUiState(){
 
 async function loadOrderRelated(orderId,status){
   const needsShipment=["shipped","in_transit","completed","disputed","refunded"].includes(status);
-  const needsDispute=["disputed","refunded"].includes(status);
+  const needsDispute=state.currentUser?.role==="admin"&&["disputed","refunded"].includes(status);
   const [shipmentSnap,disputeSnap]=await Promise.all([
     needsShipment?getDoc(doc(db,"shipments",orderId)):Promise.resolve(null),
     needsDispute?getDoc(doc(db,"disputes",orderId)):Promise.resolve(null)
@@ -495,7 +495,9 @@ async function loadOrderRelated(orderId,status){
 // Only admins need related documents up front for the dispute queue. Other roles load details on demand.
 async function prefetchRelatedForRole(current,baseOrders){
   if(current.role!=="admin") return;
-  await Promise.all(baseOrders.filter(o=>o.status==="disputed"&&!state.relatedLoaded.has(o.id)).map(o=>loadOrderRelated(o.id,o.status)));
+  const pending=baseOrders.filter(o=>o.status==="disputed"&&!state.relatedLoaded.has(o.id));
+  const results=await Promise.allSettled(pending.map(o=>loadOrderRelated(o.id,o.status)));
+  results.forEach((result,index)=>{if(result.status==="rejected")console.warn("Could not preload dispute details for order",pending[index].id,result.reason);});
 }
 
 // Invalidate cached shipment/dispute records when an order changes state.
@@ -559,7 +561,7 @@ function armIdleTimer(){
 
 function onIdleTimerFired(){if(!auth.currentUser)return;if(Date.now()-lastActivityAt>=IDLE_TIMEOUT_MS)autoLogoutForInactivity();else armIdleTimer();}
 
-function noteUserActivity(){if(!auth.currentUser)return;lastActivityAt=Date.now();}
+function noteUserActivity(){if(!auth.currentUser)return;if(Date.now()-lastActivityAt>=IDLE_TIMEOUT_MS){autoLogoutForInactivity();return;}lastActivityAt=Date.now();armIdleTimer();}
 
 ["mousedown","keydown","touchstart","scroll"].forEach(evt=>{
   window.addEventListener(evt,noteUserActivity,{passive:true});
@@ -973,7 +975,7 @@ function renderAccountSettings(){
         ${state.profileImageDraft?`<img class="profilePreview" src="${escapeHtml(state.profileImageDraft)}" alt="Vendor image preview">`:`<div class="profilePreviewFallback">${escapeHtml(initials(u.businessName||u.name))}</div>`}
         <div style="flex:1;min-width:0">
           <input id="settings-image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="settings-image-help" onchange="handleVendorImage(event)">
-          <div class="imageHelp" id="settings-image-help">JPG, PNG or WebP. The app automatically resizes the image before saving it to your vendor profile.</div>
+          <div class="imageHelp" id="settings-image-help">JPG, PNG or WebP. The image is previewed here; saving is pending Firebase storage and security-rule review.</div>
           ${state.profileImageDraft?`<button type="button" class="action danger small mt8" onclick="removeVendorImage()">Remove image</button>`:""}
         </div>
       </div>
@@ -1016,6 +1018,24 @@ function clearVendorSearch(){state.searchQuery="";state.searchResults=null;rende
 
 function openRequestForm(id){state.requestingVendorId=id;state.requestError="";render()}
 function closeRequestForm(){state.requestingVendorId=null;state.requestError="";render()}
+
+async function assertOrderAction(id,expectedStatuses,role){
+  const user=state.currentUser;
+  if(!user||!auth.currentUser||user.id!==auth.currentUser.uid||user.role!==role)throw new Error("Your account is not authorised for this order action.");
+  const snap=await getDoc(doc(db,"orders",id));
+  if(!snap.exists())throw new Error("This order no longer exists. Refresh and try again.");
+  const row=snap.data(),allowed=Array.isArray(expectedStatuses)?expectedStatuses:[expectedStatuses];
+  if(!allowed.includes(row.status||"requested"))throw new Error("This order has changed since you opened it. Refresh to see the latest status.");
+  const ownerField=role==="client"?"clientId":role==="vendor"?"vendorId":null;
+  if(ownerField&&row[ownerField]!==user.id)throw new Error("This order does not belong to your account.");
+  if(role==="vendor"&&!user.verified)throw new Error("Your vendor account is not currently verified. Contact an administrator about existing orders.");
+  if(role==="client"&&row.status==="invoiced"){
+    const vendorSnap=await getDoc(doc(db,"users",row.vendorId));
+    if(!vendorSnap.exists()||vendorSnap.data().role!=="vendor"||vendorSnap.data().verified!==true)throw new Error("This vendor is not currently verified. The invoice is paused pending administrator review.");
+  }
+  return row;
+}
+
 async function submitRequest(e){
   e.preventDefault();
   const item=document.getElementById("req-item").value.trim();
@@ -1025,6 +1045,8 @@ async function submitRequest(e){
   const vendor=userById(vendorId);
   if(!vendor){state.requestError="That vendor is no longer available.";render();return}
   await runAction(async()=>{
+    const freshVendor=await getDoc(doc(db,"users",vendorId));
+    if(!freshVendor.exists()||freshVendor.data().role!=="vendor"||freshVendor.data().verified!==true)throw new Error("This vendor is no longer verified. Refresh the page and choose another vendor.");
     const batch=writeBatch(db);
     const orderRef=doc(collection(db,"orders"));
     batch.set(orderRef,{
@@ -1054,6 +1076,7 @@ async function submitInvoice(e){
   if(!Number.isFinite(delivery)||delivery<0){state.invoiceError="Enter a valid delivery cost.";render();return}
   const id=state.invoicingOrderId;
   await runAction(async()=>{
+    await assertOrderAction(id,"requested","vendor");
     const batch=writeBatch(db);
     const invoice="INV-"+crypto.randomUUID().replace(/-/g,"").slice(0,8).toUpperCase();
     batch.update(doc(db,"orders",id),{
@@ -1074,6 +1097,7 @@ async function submitInvoice(e){
 async function declineRequest(id){
   if(!confirm("Decline this sourcing request?"))return;
   await runAction(async()=>{
+    await assertOrderAction(id,"requested","vendor");
     const batch=writeBatch(db);
     batch.update(doc(db,"orders",id),{status:"declined",updatedAt:serverTimestamp()});
     queueHistory(batch,id,"declined");
@@ -1084,6 +1108,7 @@ async function declineRequest(id){
 async function cancelOrder(id){
   if(!confirm("Cancel this order before escrow funding?"))return;
   await runAction(async()=>{
+    await assertOrderAction(id,["requested","invoiced"],"client");
     const batch=writeBatch(db);
     batch.update(doc(db,"orders",id),{
       status:"cancelled",
@@ -1099,6 +1124,7 @@ async function cancelOrder(id){
 async function fundEscrow(id){
   if(!confirm("This is still a SIMULATED escrow action. Continue for testing?"))return;
   await runAction(async()=>{
+    await assertOrderAction(id,"invoiced","client");
     const batch=writeBatch(db);
     batch.update(doc(db,"orders",id),{
       status:"escrow_funded",
@@ -1120,6 +1146,7 @@ async function submitShipment(e){
   if(!carrier&&!tracking&&!notes){state.shipError="Enter carrier, tracking number, or shipment notes.";render();return}
   const id=state.shippingOrderId;
   await runAction(async()=>{
+    await assertOrderAction(id,"escrow_funded","vendor");
     const batch=writeBatch(db);
     const parts=[];
     if(carrier)parts.push("Carrier: "+carrier);
@@ -1149,6 +1176,7 @@ async function submitShipment(e){
 
 async function markInTransit(id){
   await runAction(async()=>{
+    await assertOrderAction(id,"shipped","vendor");
     const batch=writeBatch(db);
     batch.update(doc(db,"orders",id),{
       status:"in_transit",
@@ -1169,6 +1197,7 @@ async function markInTransit(id){
 async function confirmReceipt(id){
   if(!confirm("Confirm that you received this order?"))return;
   await runAction(async()=>{
+    await assertOrderAction(id,"in_transit","client");
     const batch=writeBatch(db);
     batch.update(doc(db,"orders",id),{
       status:"completed",
@@ -1189,6 +1218,7 @@ async function submitDispute(e){
   if(reason.length>1500){state.disputeError="Keep the dispute explanation under 1,500 characters.";render();return}
   const id=state.disputingOrderId;
   await runAction(async()=>{
+    await assertOrderAction(id,["shipped","in_transit"],"client");
     const batch=writeBatch(db);
     batch.update(doc(db,"orders",id),{status:"disputed",updatedAt:serverTimestamp()});
     batch.set(doc(db,"disputes",id),{
@@ -1210,6 +1240,7 @@ async function resolveDispute(id,resolution){
   const notes=el?el.value.trim():"";
   if(!confirm(resolution==="release"?"Release the order to the vendor?":"Resolve in the client's favour?"))return;
   await runAction(async()=>{
+    await assertOrderAction(id,"disputed","admin");
     const batch=writeBatch(db);
     const orderUpdate={status:resolution==="release"?"completed":"refunded",updatedAt:serverTimestamp()};
     if(resolution==="release")orderUpdate.completedAt=serverTimestamp();
@@ -1227,7 +1258,7 @@ async function resolveDispute(id,resolution){
 }
 
 function displayStatusKey(status,role){
-  return status==="refunded"&&role==="vendor"?"disputed":status;
+  return status;
 }
 function displayStatusLabel(status,role,flow=false){
   const key=displayStatusKey(status,role);
@@ -1302,7 +1333,7 @@ function renderTracking(o,forceExpanded=false){
   const carrier=o.shipment&&o.shipment.carrier?o.shipment.carrier:"—";
   const tracking=o.shipment&&o.shipment.tracking_number?o.shipment.tracking_number:"—";
   const loading=state.relatedLoading.has(o.id);
-  const flowBody=`<div class="flowHead"><div class="flowHeadTitle">Track your order</div><button type="button" class="action receiptBtn" onclick="printOrderReceipt('${o.id}')">▣ &nbsp; Print receipt</button></div>
+  const flowBody=`<div class="flowHead"><div class="flowHeadTitle">Track your order</div><button type="button" class="action receiptBtn" data-action="print-receipt" data-order-id="${escapeHtml(o.id)}">▣ &nbsp; Print receipt</button></div>
     <div class="flowTimelineWrap"><div class="flowTimeline">${nodes}</div></div>
     ${loading?`<div class="shipmentNote"><b>Loading shipment details…</b></div>`:""}
     ${o.shipmentProof?`<div class="shipmentNote"><b>Shipment details:</b> ${escapeHtml(o.shipmentProof)}</div>`:""}
@@ -1379,7 +1410,7 @@ function renderOrderSummary(o,counterparty){
   const amount=o.totalCost!=null?formatNaira(o.totalCost):(o.status==="requested"?"Quote pending":"—");
   return `<div class="orderSummaryCard">
     <div class="orderSummaryMain"><div><div class="orderSummaryTitle">${escapeHtml(o.itemDesc||"Order")}</div><div class="orderSummaryMeta">${escapeHtml(counterparty||"")} · ${escapeHtml(displayDate(o.createdAt)||"Date unavailable")}</div></div>${statusBadge(o.status,role)}</div>
-    <div class="orderSummaryBottom"><div class="orderSummaryAmount"><small>${o.totalCost!=null?"ORDER TOTAL":"ORDER VALUE"}</small>${escapeHtml(amount)}</div><button type="button" class="btn-primary action viewOrderBtn" onclick="openOrderDetails('${o.id}')">View order →</button></div>
+    <div class="orderSummaryBottom"><div class="orderSummaryAmount"><small>${o.totalCost!=null?"ORDER TOTAL":"ORDER VALUE"}</small>${escapeHtml(amount)}</div><button type="button" class="btn-primary action viewOrderBtn" data-action="open-order" data-order-id="${escapeHtml(o.id)}">View order →</button></div>
   </div>`;
 }
 
@@ -1420,10 +1451,13 @@ function renderOrderDetails(o,role){
 
   if(role==="client"){
     const disputing=state.disputingOrderId===o.id;
-    if(["requested","invoiced"].includes(o.status)) actions+=`<button type="button" class="action danger" onclick="cancelOrder('${o.id}')">Cancel order</button>`;
-    if(o.status==="invoiced") actions+=`<button type="button" class="btn-primary action" onclick="fundEscrow('${o.id}')">Simulate escrow funding</button>`;
+    if(["requested","invoiced"].includes(o.status)) actions+=`<button type="button" class="action danger" data-action="cancel-order" data-order-id="${escapeHtml(o.id)}">Cancel order</button>`;
+    if(o.status==="invoiced"){
+      if(v&&v.verified) actions+=`<button type="button" class="btn-primary action" data-action="fund-escrow" data-order-id="${escapeHtml(o.id)}">Simulate escrow funding</button>`;
+      else message=`<div class="warn detailMessage">This vendor is not currently verified. Funding is paused pending administrator review.</div>`;
+    }
     if(["shipped","in_transit"].includes(o.status)){
-      actions+=disputing?`<form onsubmit="submitDispute(event)" class="grid" style="width:100%;max-width:620px"><label class="small" for="dispute-reason">Reason for dispute</label><textarea id="dispute-reason" rows="3" maxlength="1500" placeholder="Explain the problem" required></textarea>${state.disputeError?`<div class="error">${escapeHtml(state.disputeError)}</div>`:""}<div class="detailActions"><button type="submit" class="redbtn action">Submit dispute</button><button type="button" class="action" onclick="closeDisputeForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" onclick="confirmReceipt('${o.id}')">Confirm received</button><button type="button" class="action danger" onclick="openDisputeForm('${o.id}')">Raise dispute</button>`;
+      actions+=disputing?`<form onsubmit="submitDispute(event)" class="grid" style="width:100%;max-width:620px"><label class="small" for="dispute-reason">Reason for dispute</label><textarea id="dispute-reason" rows="3" maxlength="1500" placeholder="Explain the problem" required></textarea>${state.disputeError?`<div class="error">${escapeHtml(state.disputeError)}</div>`:""}<div class="detailActions"><button type="submit" class="redbtn action">Submit dispute</button><button type="button" class="action" onclick="closeDisputeForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" data-action="confirm-receipt" data-order-id="${escapeHtml(o.id)}">Confirm received</button><button type="button" class="action danger" data-action="open-dispute" data-order-id="${escapeHtml(o.id)}">Raise dispute</button>`;
     }
     if(o.status==="requested") message=`<div class="notice detailMessage">Your request has been sent. The vendor has not quoted yet.</div>`;
     if(o.status==="escrow_funded") message=`<div class="notice detailMessage">Escrow state recorded. The vendor can now source and ship this item.</div>`;
@@ -1434,18 +1468,19 @@ function renderOrderDetails(o,role){
     const invoiceOpen=state.invoicingOrderId===o.id;
     const shipOpen=state.shippingOrderId===o.id;
     if(o.status==="requested"){
-      actions=invoiceOpen?`<form onsubmit="submitInvoice(event)" class="grid g2" style="width:100%;max-width:680px"><div><label class="small" for="inv-item-cost">Item cost (₦)</label><input id="inv-item-cost" type="number" min="0.01" step="0.01" required></div><div><label class="small" for="inv-delivery-cost">Delivery (₦)</label><input id="inv-delivery-cost" type="number" min="0" step="0.01" required></div>${state.invoiceError?`<div class="error" style="grid-column:1/-1">${escapeHtml(state.invoiceError)}</div>`:""}<div class="detailActions" style="grid-column:1/-1"><button type="submit" class="btn-primary action">Generate invoice</button><button type="button" class="action" onclick="closeInvoiceForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" onclick="openInvoiceForm('${o.id}')">Quote & invoice</button><button type="button" class="action" onclick="declineRequest('${o.id}')">Decline</button>`;
+      actions=invoiceOpen?`<form onsubmit="submitInvoice(event)" class="grid g2" style="width:100%;max-width:680px"><div><label class="small" for="inv-item-cost">Item cost (₦)</label><input id="inv-item-cost" type="number" min="0.01" step="0.01" required></div><div><label class="small" for="inv-delivery-cost">Delivery (₦)</label><input id="inv-delivery-cost" type="number" min="0" step="0.01" required></div>${state.invoiceError?`<div class="error" style="grid-column:1/-1">${escapeHtml(state.invoiceError)}</div>`:""}<div class="detailActions" style="grid-column:1/-1"><button type="submit" class="btn-primary action">Generate invoice</button><button type="button" class="action" onclick="closeInvoiceForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" data-action="open-invoice" data-order-id="${escapeHtml(o.id)}">Quote & invoice</button><button type="button" class="action" data-action="decline-request" data-order-id="${escapeHtml(o.id)}">Decline</button>`;
     }
     if(o.status==="invoiced") message=`<div class="notice detailMessage">Quote sent. Waiting for the client to fund escrow.</div>`;
     if(o.status==="escrow_funded"){
-      actions=shipOpen?`<form onsubmit="submitShipment(event)" class="grid" style="width:100%;max-width:680px"><div><label class="small" for="ship-carrier">Carrier</label><input id="ship-carrier" placeholder="Courier/company"></div><div><label class="small" for="ship-tracking">Tracking number</label><input id="ship-tracking" placeholder="Tracking number"></div><div><label class="small" for="ship-notes">Shipment notes</label><textarea id="ship-notes" rows="3"></textarea></div>${state.shipError?`<div class="error">${escapeHtml(state.shipError)}</div>`:""}<div class="detailActions"><button type="submit" class="btn-primary action">Mark shipped</button><button type="button" class="action" onclick="closeShipForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" onclick="openShipForm('${o.id}')">Log shipment</button>`;
+      actions=shipOpen?`<form onsubmit="submitShipment(event)" class="grid" style="width:100%;max-width:680px"><div><label class="small" for="ship-carrier">Carrier</label><input id="ship-carrier" placeholder="Courier/company"></div><div><label class="small" for="ship-tracking">Tracking number</label><input id="ship-tracking" placeholder="Tracking number"></div><div><label class="small" for="ship-notes">Shipment notes</label><textarea id="ship-notes" rows="3"></textarea></div>${state.shipError?`<div class="error">${escapeHtml(state.shipError)}</div>`:""}<div class="detailActions"><button type="submit" class="btn-primary action">Mark shipped</button><button type="button" class="action" onclick="closeShipForm()">Close</button></div></form>`:`<button type="button" class="btn-primary action" data-action="open-ship" data-order-id="${escapeHtml(o.id)}">Log shipment</button>`;
       message=`<div class="notice detailMessage">Escrow state is recorded. Source the item and log shipment when it leaves you.</div>`;
     }
-    if(o.status==="shipped") actions=`<button type="button" class="btn-primary action" onclick="markInTransit('${o.id}')">Mark in transit</button>`;
+    if(o.status==="shipped") actions=`<button type="button" class="btn-primary action" data-action="mark-transit" data-order-id="${escapeHtml(o.id)}">Mark in transit</button>`;
     if(o.status==="disputed"||o.status==="refunded") message=`<div class="error detailMessage">This transaction is under/has gone through dispute review. Admin controls the resolution.</div>`;
     if(o.status==="declined") message=`<div class="muted text14 detailMessage">You declined this sourcing request.</div>`;
   }
 
+  if(role==="vendor"&&!state.currentUser?.verified){actions="";message=`<div class="warn detailMessage">Vendor actions are paused because this account is not currently verified. Contact an administrator to review open orders.</div>`;}
   return `<div class="orderDetailPage">
     <button type="button" class="action orderDetailBack" onclick="closeOrderDetails()">← Back to orders</button>
     <div class="orderDetailCard">
@@ -1470,19 +1505,19 @@ function renderClientPanels(u){
   const shown=state.searchResults===null?vendors:state.searchResults;
   const my=state.orders.filter(o=>o.clientId===u.id);
   const requestBox=state.requestingVendorId?(()=>{const v=userById(state.requestingVendorId);return `<div class="card p20 mb16 requestBox"><b>Request an item from ${escapeHtml(v?(v.businessName||v.name):"vendor")}</b><form onsubmit="submitRequest(event)" class="grid mt12"><label class="small" for="req-item">What do you want sourced?</label><textarea id="req-item" rows="3" maxlength="1000" placeholder="Describe the exact item you want" required></textarea>${state.requestError?`<div class="error">${escapeHtml(state.requestError)}</div>`:""}<div class="flex gap8"><button type="submit" class="btn-primary action">Send request</button><button type="button" class="action" onclick="closeRequestForm()">Close</button></div></form></div>`})():"";
-  const vendorCards=shown.length?shown.map(v=>`<div class="vendorCard"><div class="flex between center gap12"><div class="vendorIdentity">${renderVendorThumb(v)}<div style="min-width:0"><div class="vendorName">${escapeHtml(v.businessName||v.name)}</div><div class="vendorMeta">${escapeHtml(v.market||"")}</div><div class="vendorCats">${escapeHtml(v.categories.join(", "))}</div></div></div><button type="button" class="btn-primary action" onclick="openRequestForm('${v.id}')">Request item</button></div></div>`).join(""):`<div class="surfaceCard muted text14">No matching verified vendors.</div>`;
+  const vendorCards=shown.length?shown.map(v=>`<div class="vendorCard"><div class="flex between center gap12"><div class="vendorIdentity">${renderVendorThumb(v)}<div style="min-width:0"><div class="vendorName">${escapeHtml(v.businessName||v.name)}</div><div class="vendorMeta">${escapeHtml(v.market||"")}</div><div class="vendorCats">${escapeHtml(v.categories.join(", "))}</div></div></div><button type="button" class="btn-primary action" data-action="open-request" data-vendor-id="${escapeHtml(v.id)}">Request item</button></div></div>`).join(""):`<div class="surfaceCard muted text14">No matching verified vendors.</div>`;
   const orders=my.length?my.map(o=>{const v=userById(o.vendorId);return renderOrderSummary(o,v?(v.businessName||v.name):(o.vendorName||"Vendor"))}).join(""):`<div class="orderCompactEmpty">No orders yet. Find a verified vendor to start a sourcing request.</div>`;
   return `${requestBox}<div class="clientLayout"><div><div class="surfaceCard"><h2 class="panelHeading" style="font-size:17px;margin-bottom:0">Find a verified vendor</h2><form onsubmit="runVendorSearch(event)" class="searchRow" role="search" aria-label="Search verified vendors"><label class="srOnly" for="vendor-search">Search verified vendors</label><input id="vendor-search" type="search" value="${escapeHtml(state.searchQuery)}" placeholder="e.g. MacBook, phone, electronics"><button type="submit" class="btn-primary action">Search</button></form>${state.searchResults!==null?`<button type="button" class="action small mt12" onclick="clearVendorSearch()">Clear search</button>`:""}</div><div class="vendorList">${vendorCards}</div></div><div class="ordersColumn"><h2 class="panelHeading">My orders</h2><div class="ordersList">${orders}</div></div></div>`;
 }
 
 function renderVendorPanels(u){
-  if(!u.verified)return `<div class="card p24 centerText"><h3>Awaiting admin verification</h3><p class="muted">Your account works, but clients will only see your vendor profile after an admin verifies it.</p></div>`;
+  const verificationNotice=!u.verified?`<div class="warn mb16"><b>Vendor verification is inactive.</b> Your existing orders remain visible for review, but order actions are paused. Contact an administrator.</div>`:"";
   const selected=state.selectedOrderId?state.orders.find(o=>o.id===state.selectedOrderId&&o.vendorId===u.id):null;
-  if(selected)return renderOrderDetails(selected,"vendor");
+  if(selected)return verificationNotice+renderOrderDetails(selected,"vendor");
   const my=state.orders.filter(o=>o.vendorId===u.id),requested=my.filter(o=>o.status==="requested"),others=my.filter(o=>o.status!=="requested");
   const newRows=requested.length?requested.map(o=>renderOrderSummary(o,o.clientName||"Client")).join(""):`<div class="orderCompactEmpty">No new requests.</div>`;
   const rows=others.length?others.map(o=>renderOrderSummary(o,o.clientName||"Client")).join(""):`<div class="orderCompactEmpty">No quoted or active orders.</div>`;
-  return `<div class="grid g2"><div><h2>New requests</h2><div class="grid">${newRows}</div></div><div><h2>Quoted / active</h2><div class="grid">${rows}</div></div></div>`;
+  return `${verificationNotice}<div class="grid g2"><div><h2>New requests</h2><div class="grid">${newRows}</div></div><div><h2>Quoted / active</h2><div class="grid">${rows}</div></div></div>`;
 }
 
 function renderAdminProgress(){
@@ -1495,8 +1530,8 @@ function renderAdminProgress(){
 }
 function renderAdminPanels(){
   const vendors=state.users.filter(u=>u.role==="vendor"),clients=state.users.filter(u=>u.role==="client"),disputes=state.orders.filter(o=>o.status==="disputed");
-  const disputeRows=disputes.length?disputes.map(o=>{const c=userById(o.clientId),v=userById(o.vendorId);return `<div class="card p16"><b>${escapeHtml(o.itemDesc)}</b><div class="small muted mt4">Client: ${escapeHtml(c?c.name:(o.clientName||"Unknown"))} · Vendor: ${escapeHtml(v?(v.businessName||v.name):(o.vendorName||"Unknown"))}</div><div class="error mt12">${escapeHtml(o.dispute?o.dispute.reason:"No reason")}</div><label class="small" for="dispute-notes-${o.id}">Admin notes</label><textarea id="dispute-notes-${o.id}" class="mt12" rows="2" placeholder="Admin notes"></textarea><div class="flex gap8 mt8"><button type="button" class="btn-primary action" onclick="resolveDispute('${o.id}','release')">Release to vendor</button><button type="button" class="redbtn action" onclick="resolveDispute('${o.id}','refund')">Refund client</button></div></div>`}).join(""):`<div class="muted text14">No open disputes.</div>`;
-  const rows=state.users.map(u=>`<tr><td class="mono small">${escapeHtml(u.id)}</td><td>${escapeHtml(u.name)}</td><td>${roleBadge(u.role)}</td><td>${escapeHtml(u.businessName||"—")}</td><td>${u.role==="vendor"?`<button type="button" class="action small ${u.verified?"verifyDone":"verifyPending"}" onclick="toggleVendorVerified('${u.id}')">${u.verified?"Verified ✓":"Verify now"}</button>`:"—"}</td></tr>`).join("");
+  const disputeRows=disputes.length?disputes.map(o=>{const c=userById(o.clientId),v=userById(o.vendorId);return `<div class="card p16"><b>${escapeHtml(o.itemDesc)}</b><div class="small muted mt4">Client: ${escapeHtml(c?c.name:(o.clientName||"Unknown"))} · Vendor: ${escapeHtml(v?(v.businessName||v.name):(o.vendorName||"Unknown"))}</div><div class="error mt12">${escapeHtml(o.dispute?o.dispute.reason:"No reason")}</div><label class="small" for="dispute-notes-${escapeHtml(o.id)}">Admin notes</label><textarea id="dispute-notes-${escapeHtml(o.id)}" class="mt12" rows="2" placeholder="Admin notes"></textarea><div class="flex gap8 mt8"><button type="button" class="btn-primary action" data-action="resolve-release" data-order-id="${escapeHtml(o.id)}">Release to vendor</button><button type="button" class="redbtn action" data-action="resolve-refund" data-order-id="${escapeHtml(o.id)}">Refund client</button></div></div>`}).join(""):`<div class="muted text14">No open disputes.</div>`;
+  const rows=state.users.map(u=>`<tr><td class="mono small">${escapeHtml(u.id)}</td><td>${escapeHtml(u.name)}</td><td>${roleBadge(u.role)}</td><td>${escapeHtml(u.businessName||"—")}</td><td>${u.role==="vendor"?`<button type="button" class="action small ${u.verified?"verifyDone":"verifyPending"}" data-action="toggle-vendor" data-user-id="${escapeHtml(u.id)}">${u.verified?"Verified ✓":"Verify now"}</button>`:"—"}</td></tr>`).join("");
   return `${renderAdminProgress()}<div class="grid g3 mb24"><div class="card p16"><b>${clients.length}</b><div class="small muted">Clients</div></div><div class="card p16"><b>${vendors.filter(v=>v.verified).length}/${vendors.length}</b><div class="small muted">Verified vendors</div></div><div class="card p16"><b>${disputes.length}</b><div class="small muted">Open disputes</div></div></div><h2>Dispute queue</h2><div class="grid mb24">${disputeRows}</div><div class="card p16"><h2>Registered profiles</h2><div style="overflow-x:auto"><table><caption class="srOnly">Registered platform profiles and vendor verification status</caption><thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Business</th><th scope="col">Verification</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
@@ -1557,6 +1592,30 @@ Object.assign(window,{
   openDisputeForm,closeDisputeForm,submitDispute,resolveDispute,printOrderReceipt,handleFlowToggle,
   openAccountSettings,closeAccountSettings,saveAccountSettings,handleVendorImage,removeVendorImage,
   openOrderDetails,closeOrderDetails
+});
+
+
+document.addEventListener("click",event=>{
+  const control=event.target.closest("[data-action]");
+  if(!control)return;
+  const action=control.dataset.action;
+  const orderId=control.dataset.orderId;
+  switch(action){
+    case "print-receipt": printOrderReceipt(orderId); break;
+    case "open-order": openOrderDetails(orderId); break;
+    case "cancel-order": cancelOrder(orderId); break;
+    case "fund-escrow": fundEscrow(orderId); break;
+    case "confirm-receipt": confirmReceipt(orderId); break;
+    case "open-dispute": openDisputeForm(orderId); break;
+    case "open-invoice": openInvoiceForm(orderId); break;
+    case "decline-request": declineRequest(orderId); break;
+    case "open-ship": openShipForm(orderId); break;
+    case "mark-transit": markInTransit(orderId); break;
+    case "resolve-release": resolveDispute(orderId,"release"); break;
+    case "resolve-refund": resolveDispute(orderId,"refund"); break;
+    case "toggle-vendor": toggleVendorVerified(control.dataset.userId); break;
+    case "open-request": openRequestForm(control.dataset.vendorId); break;
+  }
 });
 
 console.info(`Lagos Sourcing ${APP_VERSION}`);
