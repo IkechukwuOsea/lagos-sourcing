@@ -1,0 +1,14 @@
+{
+  "name": "lagos-sourcing-firestore-rules-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/firestore.rules.test.mjs",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-lagos-sourcing \"npm test\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "4.0.1",
+    "firebase": "11.0.2",
+    "firebase-tools": "14.22.0"
+  }
+}
