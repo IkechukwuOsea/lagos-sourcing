@@ -1029,7 +1029,7 @@ async function assertOrderAction(id,expectedStatuses,role){
   const ownerField=role==="client"?"clientId":role==="vendor"?"vendorId":null;
   if(ownerField&&row[ownerField]!==user.id)throw new Error("This order does not belong to your account.");
   if(role==="vendor"&&!user.verified)throw new Error("Your vendor account is not currently verified. Contact an administrator about existing orders.");
-  if(role==="client"&&allowed.includes("invoiced")){
+  if(role==="client"&&row.status==="invoiced"){
     const vendorSnap=await getDoc(doc(db,"users",row.vendorId));
     if(!vendorSnap.exists()||vendorSnap.data().role!=="vendor"||vendorSnap.data().verified!==true)throw new Error("This vendor is not currently verified. The invoice is paused pending administrator review.");
   }
@@ -1045,6 +1045,8 @@ async function submitRequest(e){
   const vendor=userById(vendorId);
   if(!vendor){state.requestError="That vendor is no longer available.";render();return}
   await runAction(async()=>{
+    const freshVendor=await getDoc(doc(db,"users",vendorId));
+    if(!freshVendor.exists()||freshVendor.data().role!=="vendor"||freshVendor.data().verified!==true)throw new Error("This vendor is no longer verified. Refresh the page and choose another vendor.");
     const batch=writeBatch(db);
     const orderRef=doc(collection(db,"orders"));
     batch.set(orderRef,{
