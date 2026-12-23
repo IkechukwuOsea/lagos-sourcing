@@ -59,6 +59,17 @@ assert.match(saveProfile[1], /imageChangePending/, "Pending image changes must b
 assert.match(saveProfile[1], /Profile details saved\. The image change was not saved/, "Users must be told when image changes are deferred.");
 assert.doesNotMatch(saveProfile[1], /if\s*\(state\.profileImageDraft\)\s*\{[\s\S]*?return/, "An image draft must not block ordinary profile saves.");
 
+
+// Beta security regression guards.
+assert.match(html, /return\s*\{\.\.\.data,\s*id\s*:\s*d\.id/, "Firestore document IDs must override stored id fields.");
+assert.match(html, /document\.addEventListener\(["']click["'],\s*event\s*=>\s*\{[\s\S]*?control\.dataset\.orderId/, "Record actions must use delegated event handlers and data attributes.");
+assert.doesNotMatch(html, /onclick=["'][^"']*\$\{(?:o|v|u)\.id\}/, "Record IDs must not be interpolated into inline JavaScript handlers.");
+assert.match(html, /async function assertOrderAction\(/, "Order actions must re-read current Firestore state before writing.");
+assert.match(html, /phone:includePrivate\?\(p\.phone\|\|" "\):""/, "Private phone numbers must be omitted from public profile mappings.");
+assert.match(html, /state\.currentUser\?\.role==="admin"&&\["disputed","refunded"\]\.includes\(status\)/, "Dispute records must only be fetched for administrators.");
+assert.match(html, /Promise\.allSettled\(pending\.map/, "One failed dispute preload must not block the admin dashboard.");
+assert.match(html, /Date\.now\(\)-lastActivityAt>=IDLE_TIMEOUT_MS/, "Idle timeout must be checked before activity resets the clock.");
+
 process.stdout.write("Passed inline JavaScript syntax, UI structure, labels, buttons, images, dialog accessibility, live feedback, and invoice validation checks.\n");
 
 // Client request regression guards: validate the frontend write contract without
