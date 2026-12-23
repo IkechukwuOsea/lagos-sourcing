@@ -1031,7 +1031,6 @@ async function submitRequest(e){
       clientId:auth.currentUser.uid,
       clientName:state.currentUser?state.currentUser.name:"Client",
       vendorId,
-      vendorName:vendor.businessName||vendor.name||"Vendor",
       itemDesc:item,
       market:vendor.market||"",
       status:"requested",
