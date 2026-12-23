@@ -78,6 +78,16 @@ For each failed check, record the role, steps, expected result, actual result, b
 - [ ] Published site is reachable from the intended user networks.
 - [ ] Backend/security review is completed separately before production use.
 
+## Client sourcing request submission — user test passed
+
+- [x] Client request submission completed successfully in the user's latest Firebase Stage 2A test.
+- [x] Initial `orderHistory` collection confirmed to exist.
+- [x] Vendor test account confirmed verified.
+- [ ] Repeat the test after any future Firestore rules or authentication changes.
+- [ ] Confirm the created order and its initial `requested` history entry in Firestore during the manual backend review.
+
+**User-reported verification:** the client order submission succeeded; the profile collection is `users`, the vendor is verified, and `orderHistory` exists. This is a manual user test, not proof supplied by GitHub Actions. The static regression guards validate the frontend write contract only and do not test live Firestore authorization.
+
 ## Known scope boundaries
 
 - Escrow is a UI/workflow simulation, not payment processing. Never collect, hold, or transfer real money through it.
