@@ -311,7 +311,7 @@ service cloud.firestore {
           "requested", "invoiced", "declined", "cancelled", "escrow_funded",
           "shipped", "in_transit", "completed", "disputed", "refunded"
         ]
-        && exists(/databases/$(database)/documents/orders/$(request.resource.data.orderId))
+        && existsAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId))
         && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status == request.resource.data.status
         && orderStatusChanged(request.resource.data.orderId)
         && (
