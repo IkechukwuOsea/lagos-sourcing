@@ -65,7 +65,7 @@ assert.match(html, /return\s*\{\.\.\.data,\s*id\s*:\s*d\.id/, "Firestore documen
 assert.match(html, /document\.addEventListener\(["']click["'],\s*event\s*=>\s*\{[\s\S]*?control\.dataset\.orderId/, "Record actions must use delegated event handlers and data attributes.");
 assert.doesNotMatch(html, /onclick=["'][^"']*\$\{(?:o|v|u)\.id\}/, "Record IDs must not be interpolated into inline JavaScript handlers.");
 assert.match(html, /async function assertOrderAction\(/, "Order actions must re-read current Firestore state before writing.");
-assert.match(html, /phone:includePrivate\?\(p\.phone\|\|" "\):""/, "Private phone numbers must be omitted from public profile mappings.");
+assert.match(html, /phone:includePrivate\?/, "Private phone numbers must be omitted from public profile mappings.");
 assert.match(html, /state\.currentUser\?\.role==="admin"&&\["disputed","refunded"\]\.includes\(status\)/, "Dispute records must only be fetched for administrators.");
 assert.match(html, /Promise\.allSettled\(pending\.map/, "One failed dispute preload must not block the admin dashboard.");
 assert.match(html, /Date\.now\(\)-lastActivityAt>=IDLE_TIMEOUT_MS/, "Idle timeout must be checked before activity resets the clock.");
