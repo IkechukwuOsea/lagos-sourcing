@@ -1,0 +1,330 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function currentProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && currentProfile().data.role == "admin";
+    }
+
+    function isClient() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && currentProfile().data.role == "client";
+    }
+
+    function isVendor() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && currentProfile().data.role == "vendor";
+    }
+
+    function isVerifiedVendor() {
+      return isVendor() && currentProfile().data.verified == true;
+    }
+
+    function vendorIsCurrentlyVerified(vendorId) {
+      return exists(/databases/$(database)/documents/users/$(vendorId))
+        && get(/databases/$(database)/documents/users/$(vendorId)).data.role == "vendor"
+        && get(/databases/$(database)/documents/users/$(vendorId)).data.verified == true;
+    }
+
+    function orderStatusChanged(orderId) {
+      return !exists(/databases/$(database)/documents/orders/$(orderId))
+        || get(/databases/$(database)/documents/orders/$(orderId)).data.status
+          != getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status;
+    }
+
+    // ========================================================
+    // USERS
+    // NOTE: public vendor profile/contact data still needs a
+    // separate collection migration; see the review document.
+    // ========================================================
+    match /users/{uid} {
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll([
+          "fullName", "role", "verified", "createdAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "fullName", "phone", "role", "businessName", "market",
+          "categories", "verified", "createdAt", "updatedAt"
+        ])
+        && request.resource.data.role in ["client", "vendor"]
+        && request.resource.data.verified == false;
+
+      allow read: if signedIn()
+        && (
+          request.auth.uid == uid
+          || isAdmin()
+          || (resource.data.role == "vendor" && resource.data.verified == true)
+        );
+
+      allow update: if signedIn()
+        && (
+          (
+            request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "fullName", "phone", "businessName", "market", "categories", "updatedAt"
+            ])
+          )
+          ||
+          (
+            isAdmin()
+            && resource.data.role == "vendor"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "verified", "updatedAt"
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ========================================================
+    // ORDERS
+    // ========================================================
+    match /orders/{orderId} {
+      allow create: if isClient()
+        && request.resource.data.keys().hasAll([
+          "clientId", "clientName", "vendorId", "itemDesc", "status", "createdAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "clientId", "clientName", "vendorId", "itemDesc", "market", "status",
+          "autoReleased", "createdAt", "updatedAt"
+        ])
+        && request.resource.data.clientId == request.auth.uid
+        && request.resource.data.clientName == currentProfile().data.fullName
+        && request.resource.data.itemDesc is string
+        && request.resource.data.itemDesc.size() > 0
+        && request.resource.data.itemDesc.size() <= 1000
+        && request.resource.data.status == "requested"
+        && request.resource.data.autoReleased == false
+        && vendorIsCurrentlyVerified(request.resource.data.vendorId);
+
+      allow read: if signedIn()
+        && (
+          resource.data.clientId == request.auth.uid
+          || resource.data.vendorId == request.auth.uid
+          || isAdmin()
+        );
+
+      // Client transitions.
+      allow update: if signedIn()
+        && resource.data.clientId == request.auth.uid
+        && (
+          (
+            resource.data.status in ["requested", "invoiced"]
+            && request.resource.data.status == "cancelled"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "cancelledAt", "cancellationReason", "updatedAt"
+            ])
+          )
+          ||
+          (
+            resource.data.status == "invoiced"
+            && request.resource.data.status == "escrow_funded"
+            && vendorIsCurrentlyVerified(resource.data.vendorId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "escrowFundedAt", "updatedAt"
+            ])
+          )
+          ||
+          (
+            resource.data.status in ["shipped", "in_transit"]
+            && request.resource.data.status == "completed"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "completedAt", "updatedAt"
+            ])
+          )
+          ||
+          (
+            resource.data.status in ["shipped", "in_transit"]
+            && request.resource.data.status == "disputed"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "updatedAt"
+            ])
+          )
+        );
+
+      // Only currently verified vendors may perform vendor workflow transitions.
+      allow update: if signedIn()
+        && resource.data.vendorId == request.auth.uid
+        && isVerifiedVendor()
+        && (
+          (
+            resource.data.status == "requested"
+            && request.resource.data.status == "invoiced"
+            && request.resource.data.itemCost is number
+            && request.resource.data.itemCost > 0
+            && request.resource.data.deliveryCost is number
+            && request.resource.data.deliveryCost >= 0
+            && request.resource.data.totalCost == request.resource.data.itemCost + request.resource.data.deliveryCost
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "itemCost", "deliveryCost", "totalCost",
+              "invoiceNumber", "invoicedAt", "updatedAt"
+            ])
+          )
+          ||
+          (
+            resource.data.status == "requested"
+            && request.resource.data.status == "declined"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "updatedAt"
+            ])
+          )
+          ||
+          (
+            resource.data.status == "escrow_funded"
+            && request.resource.data.status == "shipped"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "shipmentProof", "shippedAt", "updatedAt"
+            ])
+          )
+          ||
+          (
+            resource.data.status == "shipped"
+            && request.resource.data.status == "in_transit"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "inTransitAt", "updatedAt"
+            ])
+          )
+        );
+
+      // Admin dispute resolution.
+      allow update: if isAdmin()
+        && resource.data.status == "disputed"
+        && request.resource.data.status in ["completed", "refunded"]
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "completedAt", "updatedAt"
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ========================================================
+    // SHIPMENTS
+    // Document ID is the order ID.
+    // ========================================================
+    match /shipments/{orderId} {
+      allow read: if signedIn()
+        && exists(/databases/$(database)/documents/orders/$(orderId))
+        && (
+          get(/databases/$(database)/documents/orders/$(orderId)).data.clientId == request.auth.uid
+          || get(/databases/$(database)/documents/orders/$(orderId)).data.vendorId == request.auth.uid
+          || isAdmin()
+        );
+
+      allow create: if isVerifiedVendor()
+        && request.resource.data.keys().hasAll(["orderId", "vendorId"])
+        && request.resource.data.keys().hasOnly([
+          "orderId", "vendorId", "carrier", "trackingNumber", "shipmentNotes",
+          "shippedAt", "inTransitAt", "createdAt", "updatedAt"
+        ])
+        && request.resource.data.orderId == orderId
+        && request.resource.data.vendorId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.vendorId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status in ["shipped", "in_transit"];
+
+      allow update: if isVerifiedVendor()
+        && resource.data.vendorId == request.auth.uid
+        && get(/databases/$(database)/documents/orders/$(orderId)).data.vendorId == request.auth.uid
+        && get(/databases/$(database)/documents/orders/$(orderId)).data.status in ["shipped", "in_transit"]
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "carrier", "trackingNumber", "shipmentNotes", "inTransitAt", "updatedAt"
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ========================================================
+    // DISPUTES
+    // Existing dispute documents remain readable by participants.
+    // adminNotes must be moved to a separate admin-only document
+    // before that field can be made private (see review document).
+    // ========================================================
+    match /disputes/{orderId} {
+      allow read: if signedIn()
+        && exists(/databases/$(database)/documents/orders/$(orderId))
+        && (
+          get(/databases/$(database)/documents/orders/$(orderId)).data.clientId == request.auth.uid
+          || get(/databases/$(database)/documents/orders/$(orderId)).data.vendorId == request.auth.uid
+          || isAdmin()
+        );
+
+      allow create: if isClient()
+        && request.resource.data.keys().hasAll([
+          "orderId", "raisedBy", "reason", "status", "createdAt", "updatedAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "orderId", "raisedBy", "reason", "status", "createdAt", "updatedAt"
+        ])
+        && request.resource.data.orderId == orderId
+        && request.resource.data.raisedBy == request.auth.uid
+        && request.resource.data.status == "open"
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 1500
+        && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.clientId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status == "disputed";
+
+      allow update: if isAdmin()
+        && resource.data.status == "open"
+        && request.resource.data.status == "resolved"
+        && request.resource.data.resolution in ["release", "refund"]
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "resolution", "adminNotes", "resolvedAt", "updatedAt"
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ========================================================
+    // ORDER HISTORY
+    // ========================================================
+    match /orderHistory/{historyId} {
+      allow read: if signedIn()
+        && exists(/databases/$(database)/documents/orders/$(resource.data.orderId))
+        && (
+          get(/databases/$(database)/documents/orders/$(resource.data.orderId)).data.clientId == request.auth.uid
+          || get(/databases/$(database)/documents/orders/$(resource.data.orderId)).data.vendorId == request.auth.uid
+          || isAdmin()
+        );
+
+      // History must describe the resulting order state in the same atomic
+      // write batch; arbitrary/fabricated status entries are rejected.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(["orderId", "status", "actorId", "createdAt"])
+        && request.resource.data.keys().hasOnly(["orderId", "status", "actorId", "createdAt"])
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.status in [
+          "requested", "invoiced", "declined", "cancelled", "escrow_funded",
+          "shipped", "in_transit", "completed", "disputed", "refunded"
+        ]
+        && existsAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId))
+        && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status == request.resource.data.status
+        && orderStatusChanged(request.resource.data.orderId)
+        && (
+          getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.clientId == request.auth.uid
+          || getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.vendorId == request.auth.uid
+          || isAdmin()
+        );
+
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
