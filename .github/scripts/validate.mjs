@@ -70,6 +70,7 @@ assert.match(requestBody, /writeBatch\(db\)/, "Client requests must keep the ord
 assert.match(requestBody, /doc\(collection\(db,\s*["']orders["']\)\)/, "Client requests must create an order document.");
 assert.match(requestBody, /clientId:\s*auth\.currentUser\.uid/, "The order must identify the authenticated client.");
 assert.match(requestBody, /vendorId,/, "The order must identify its selected vendor.");
+assert.doesNotMatch(requestBody, /\bvendorName\s*:/, "Client order creation must not write vendorName because the reviewed Firestore create rule does not allow it.");
 assert.match(requestBody, /itemDesc:\s*item/, "The order must include the validated item description.");
 assert.match(requestBody, /status:\s*["']requested["']/, "New orders must start in the requested state.");
 assert.match(requestBody, /queueHistory\(batch,\s*orderRef\.id,\s*["']requested["']\)/, "The initial requested status must be recorded in order history.");
