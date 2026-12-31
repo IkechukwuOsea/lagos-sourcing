@@ -42,7 +42,8 @@ This checklist supplements the automated UI and JavaScript checks. It is intenti
 ## Vendor journey
 
 - [ ] Complete vendor profile details and verify the profile renders correctly.
-- [ ] Test supported profile-image selection, preview, removal, and failure feedback in an approved test environment.
+- [ ] Verify profile-image draft selection, preview, replacement, and removal in Account Settings.
+- [ ] Confirm the interface clearly explains that profile-image changes are not persisted yet; do not record image upload or storage as passed.
 - [ ] Find an eligible sourcing request and submit a quote.
 - [ ] Verify invoice item cost must be greater than zero and delivery cost must be supplied and non-negative.
 - [ ] Verify invalid or missing amounts do not submit.
