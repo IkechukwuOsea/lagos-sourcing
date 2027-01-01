@@ -51,6 +51,11 @@ assert.match(html, /id=["']inv-item-cost["'][^>]*min=["']0\.01["'][^>]*required/
 assert.match(html, /id=["']inv-delivery-cost["'][^>]*min=["']0["'][^>]*required/i, "Invoice delivery cost must be supplied and non-negative.");
 
 // Vendor profile updates must not include the image field until Firestore rules are reviewed.
+assert.match(html, /let profileImageDraftRequest = 0/, "Vendor image draft processing must have a request generation guard.");
+assert.match(html, /const requestId=\+\+profileImageDraftRequest/, "Each vendor image selection must invalidate older asynchronous processing.");
+assert.match(html, /requestId!==profileImageDraftRequest\|\|!state\.settingsOpen\|\|state\.currentUser\?\.id!==userId/, "Stale vendor image reads must not overwrite the current draft or show stale errors.");
+assert.match(html, /function removeVendorImage\(\)\s*\{[\s\S]*?profileImageDraftRequest\+=1/, "Removing a vendor image must invalidate any in-flight selection.");
+
 const saveProfile = html.match(/async function saveAccountSettings\(e\)\s*\{([\s\S]*?)\n\}/);
 assert.ok(saveProfile, "The account settings save handler must exist.");
 assert.match(saveProfile[1], /updateDoc\(doc\(db,\s*["']users["'],\s*u\.id\),\s*updates\)/, "Profile details must be saved to the user's profile.");

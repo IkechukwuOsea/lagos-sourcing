@@ -523,6 +523,7 @@ const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 let idleTimer = null;
 let lastActivityAt = Date.now();
 let actionLock = false;
+let profileImageDraftRequest = 0;
 let authGeneration = 0;
 let pendingAuthError = "";
 let pendingProfileBootstrap = null;
@@ -804,6 +805,7 @@ function restoreAccountSettingsFocus(){
 function openAccountSettings(){
   const u=state.currentUser;
   if(!u||!["client","vendor"].includes(u.role)||state.loadingAction)return;
+  profileImageDraftRequest+=1;
   settingsReturnFocus=document.activeElement;
   state.settingsOpen=true;
   state.settingsError="";
@@ -814,6 +816,7 @@ function openAccountSettings(){
 
 function closeAccountSettings(){
   if(state.loadingAction)return;
+  profileImageDraftRequest+=1;
   state.settingsOpen=false;
   state.settingsError="";
   state.profileImageDraft="";
@@ -892,6 +895,8 @@ async function handleVendorImage(event){
   if(!u||u.role!=="vendor")return;
   const file=event.target.files&&event.target.files[0];
   if(!file)return;
+  const requestId=++profileImageDraftRequest;
+  const userId=u.id;
   state.settingsError="";
   if(!["image/jpeg","image/png","image/webp"].includes(file.type)){
     state.settingsError="Use a JPG, PNG or WebP image.";
@@ -904,10 +909,12 @@ async function handleVendorImage(event){
   try{
     const source=await readFileAsDataUrl(file);
     const resized=await resizeVendorImage(source);
+    if(requestId!==profileImageDraftRequest||!state.settingsOpen||state.currentUser?.id!==userId)return;
     if(resized.length>350000) throw new Error("The optimized image is still too large. Try a smaller image.");
     state.profileImageDraft=resized;
     render();
   }catch(e){
+    if(requestId!==profileImageDraftRequest||!state.settingsOpen||state.currentUser?.id!==userId)return;
     state.settingsError=friendlyError(e);
     render();
   }
@@ -915,6 +922,7 @@ async function handleVendorImage(event){
 
 function removeVendorImage(){
   if(!state.currentUser||state.currentUser.role!=="vendor")return;
+  profileImageDraftRequest+=1;
   state.profileImageDraft="";
   state.settingsError="";
   render();
@@ -953,6 +961,7 @@ async function saveAccountSettings(e){
     await updateDoc(doc(db,"users",u.id),updates);
   },"settingsError",{profiles:true});
   if(saved){
+    profileImageDraftRequest+=1;
     state.settingsOpen=false;
     state.settingsError="";
     state.profileImageDraft="";
